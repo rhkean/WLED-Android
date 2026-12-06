@@ -13,6 +13,8 @@ import ca.cgagnier.wlednativeandroid.domain.AddressValidationError
 import ca.cgagnier.wlednativeandroid.domain.AddressValidationResult
 import ca.cgagnier.wlednativeandroid.domain.AddressValidator
 import ca.cgagnier.wlednativeandroid.service.DeviceFirstContactService
+import ca.cgagnier.wlednativeandroid.service.ble.BleScanRound
+import ca.cgagnier.wlednativeandroid.service.ble.NearbyBleBoards
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -25,11 +27,32 @@ private const val TAG = "DeviceAddViewModel"
 class DeviceAddViewModel(
     private val addressValidator: AddressValidator,
     private val deviceFirstContactService: DeviceFirstContactService,
+    private val nearbyBleBoards: NearbyBleBoards,
 ) : ViewModel() {
 
     val addressState = TextFieldState()
     var state by mutableStateOf(DeviceAddState())
     private var findDeviceJob: Job? = null
+    private var bleScan: BleScanRound? = null
+
+    /**
+     * Scans for BLE boards while the add-device dialog is open (only while BLE is enabled and available).
+     * The view model outlives the dialog, so the dialog calls this and [stopBleScan].
+     */
+    fun startBleScan() {
+        if (bleScan?.isActive == true) return
+        bleScan = nearbyBleBoards.startContinuousScan()
+    }
+
+    fun stopBleScan() {
+        bleScan?.stop()
+        bleScan = null
+    }
+
+    override fun onCleared() {
+        stopBleScan()
+        super.onCleared()
+    }
 
     fun submitCreateDevice() {
         findDeviceJob = viewModelScope.launch(Dispatchers.IO) {

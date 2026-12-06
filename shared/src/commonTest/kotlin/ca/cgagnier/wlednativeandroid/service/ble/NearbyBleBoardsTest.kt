@@ -12,6 +12,7 @@ import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertIs
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
@@ -171,6 +172,53 @@ class NearbyBleBoardsTest {
         pairing.join()
 
         assertEquals(true, afterScan?.isPairing)
+    }
+
+    @Test
+    fun scanRoundEndsAfterItsDuration() = runTest {
+        val round = nearby().startScanRound(SCAN)
+
+        advanceTimeBy(SCAN + 1.seconds)
+
+        assertFalse(round.isActive)
+    }
+
+    @Test
+    fun stoppedScanRoundCountsNoMiss() = runTest {
+        val boards = scanning()
+        found()
+        advanceTimeBy(SCAN + 1.seconds)
+        val round = boards.startScanRound(SCAN)
+        runCurrent()
+
+        round.stop()
+        advanceTimeBy(SCAN + 1.seconds)
+
+        assertEquals(0, boards.boards.value[BLE_ID]?.missedScans)
+    }
+
+    @Test
+    fun continuousScanKeepsScanningAfterARound() = runTest {
+        val boards = nearby()
+        boards.startContinuousScan()
+        advanceTimeBy(NearbyBleBoards.DEFAULT_SCAN_DURATION * 2 + 5.seconds) // in the third round
+
+        found()
+
+        assertEquals(BLE_ID, boards.boards.value[BLE_ID]?.bleId)
+    }
+
+    @Test
+    fun stoppedContinuousScanFindsNothing() = runTest {
+        val boards = nearby()
+        val scan = boards.startContinuousScan()
+        runCurrent()
+        scan.stop()
+        runCurrent()
+
+        found()
+
+        assertTrue(boards.boards.value.isEmpty())
     }
 
     @Test

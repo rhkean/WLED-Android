@@ -30,6 +30,7 @@ final class AppDatabase: Sendable {
     let addressValidator: AddressValidator
     let deviceConnectionManager: DeviceConnectionManager
     let soundSyncDeviceConfigService: SoundSyncDeviceConfigService
+    let nearbyBleBoards: NearbyBleBoards
     #endif
 
     /// Completes once legacy Core Data devices have been imported and built-in repositories synced into Room.
@@ -69,6 +70,7 @@ final class AppDatabase: Sendable {
         self.addressValidator = container.addressValidator
         self.deviceConnectionManager = container.deviceConnectionManager
         self.soundSyncDeviceConfigService = container.soundSyncDeviceConfigService
+        self.nearbyBleBoards = container.nearbyBleBoards
 
         self.readyTask = Task {
             if !inMemory {

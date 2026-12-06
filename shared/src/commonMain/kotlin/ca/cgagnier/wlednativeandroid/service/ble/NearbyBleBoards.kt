@@ -8,6 +8,7 @@ import ca.cgagnier.wlednativeandroid.service.DeviceFirstContactService
 import co.touchlab.kermit.Logger
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
@@ -15,6 +16,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.SerializationException
@@ -53,6 +55,13 @@ sealed interface BlePairingResult {
 
     /** Connected, but the board didn't answer `GET /json/info` with a usable Wi-Fi MAC. */
     data object NoDeviceInfo : BlePairingResult
+}
+
+/** A background scan started by [NearbyBleBoards]; [stop] ends it early (an unfinished round counts no misses). */
+class BleScanRound internal constructor(private val job: Job) {
+    val isActive: Boolean get() = job.isActive
+
+    fun stop() = job.cancel()
 }
 
 /** Where paired boards are stored: the device database, keyed by the Wi-Fi MAC. */
@@ -106,6 +115,19 @@ class NearbyBleBoards(
             }.filterValues { it.missedScans < MISSED_SCANS_BEFORE_REMOVAL }
         }
     }
+
+    /** Runs one [scan] round of [DEFAULT_SCAN_DURATION] in the background (alongside a discovery round). */
+    fun startScanRound(): BleScanRound = startScanRound(DEFAULT_SCAN_DURATION)
+
+    /** Runs one [scan] round of [duration] in the background. */
+    fun startScanRound(duration: Duration): BleScanRound = BleScanRound(scope.launch { scan(duration) })
+
+    /** Runs [scan] rounds back to back until stopped (e.g. while the add-device screen is open). */
+    fun startContinuousScan(): BleScanRound = BleScanRound(
+        scope.launch {
+            while (true) scan(DEFAULT_SCAN_DURATION)
+        },
+    )
 
     private suspend fun onAdvertisement(advertisement: BleAdvertisement) {
         if (store.isPaired(advertisement.bleId)) return

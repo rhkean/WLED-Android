@@ -17,13 +17,28 @@ final class DeviceAddViewModel {
     var currentStep: Step = .form()
     private let firstContactService: DeviceFirstContactService
     private let addressValidator: AddressValidator
+    private let nearbyBleBoards: NearbyBleBoards
+    @ObservationIgnored private var bleScan: BleScanRound?
 
     init(
         firstContactService: DeviceFirstContactService = AppDatabase.shared.deviceFirstContactService,
-        addressValidator: AddressValidator = AppDatabase.shared.addressValidator
+        addressValidator: AddressValidator = AppDatabase.shared.addressValidator,
+        nearbyBleBoards: NearbyBleBoards = AppDatabase.shared.nearbyBleBoards
     ) {
         self.firstContactService = firstContactService
         self.addressValidator = addressValidator
+        self.nearbyBleBoards = nearbyBleBoards
+    }
+
+    /// Scans for BLE boards while the add-device screen is shown (only while BLE is enabled and available).
+    func startBleScan() {
+        if bleScan?.isActive == true { return }
+        bleScan = nearbyBleBoards.startContinuousScan()
+    }
+
+    func stopBleScan() {
+        bleScan?.stop()
+        bleScan = nil
     }
 
     func submitCreateDevice() {

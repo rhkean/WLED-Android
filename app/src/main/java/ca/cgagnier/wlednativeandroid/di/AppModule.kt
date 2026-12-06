@@ -206,6 +206,7 @@ val appModule: Module = module {
             networkManager = get(),
             deviceFirstContactService = get(),
             discoveryService = get(),
+            nearbyBleBoards = get(),
             ioDispatcher = get(IO_DISPATCHER),
             processLifecycle = getOrNull<Lifecycle>(),
         )

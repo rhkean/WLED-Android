@@ -126,6 +126,8 @@ final class DeviceWebsocketListViewModel {
     @ObservationIgnored private let widgetSnapshotStore: WledWidgetSnapshotStore
     @ObservationIgnored private var isSyncingPreferences = false
     @ObservationIgnored private var autoDiscoveryTask: Task<Void, Never>?
+    /// BLE scan running alongside the timed discovery (only scans while BLE is enabled and available).
+    @ObservationIgnored private var bleScanRound: BleScanRound?
 
     // MARK: - Initialization
 
@@ -276,7 +278,7 @@ final class DeviceWebsocketListViewModel {
 extension DeviceWebsocketListViewModel {
     func onPause() {
         cancelAutoDiscovery()
-        discoveryService.stop()
+        stopDiscovery()
         connectionManager.onPause()
     }
 
@@ -350,10 +352,14 @@ extension DeviceWebsocketListViewModel {
     /// Starts a timed scan regardless of the auto-discovery preference (e.g. pull-to-refresh).
     func startDiscovery() {
         discoveryService.scan()
+        bleScanRound?.stop()
+        bleScanRound = database.nearbyBleBoards.startScanRound()
     }
 
     func stopDiscovery() {
         discoveryService.stop()
+        bleScanRound?.stop()
+        bleScanRound = nil
     }
 
     /// Starts a timed scan only if the user has automatic discovery enabled.

@@ -6,6 +6,8 @@ import ca.cgagnier.wlednativeandroid.service.DeviceDiscovery
 import ca.cgagnier.wlednativeandroid.service.DeviceFirstContactService
 import ca.cgagnier.wlednativeandroid.service.DiscoveredDevice
 import ca.cgagnier.wlednativeandroid.service.NetworkConnectivityManager
+import ca.cgagnier.wlednativeandroid.service.ble.BleScanRound
+import ca.cgagnier.wlednativeandroid.service.ble.NearbyBleBoards
 import io.mockk.coVerify
 import io.mockk.every
 import io.mockk.mockk
@@ -25,6 +27,8 @@ import kotlinx.coroutines.test.setMain
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.seconds
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class DeviceListDetailViewModelTest {
@@ -43,6 +47,11 @@ class DeviceListDetailViewModelTest {
         every { discoveredDevices } returns discoveredDevicesFlow
     }
 
+    private val bleScanRound: BleScanRound = mockk(relaxed = true)
+    private val nearbyBleBoards: NearbyBleBoards = mockk(relaxed = true) {
+        every { startScanRound(any<Duration>()) } returns bleScanRound
+    }
+
     private lateinit var viewModel: DeviceListDetailViewModel
 
     @BeforeEach
@@ -53,6 +62,7 @@ class DeviceListDetailViewModelTest {
             networkManager = networkManager,
             deviceFirstContactService = deviceFirstContactService,
             discoveryService = discoveryService,
+            nearbyBleBoards = nearbyBleBoards,
             ioDispatcher = testDispatcher,
         )
     }
@@ -92,6 +102,24 @@ class DeviceListDetailViewModelTest {
         advanceTimeBy(5_000L)
         runCurrent()
         verify(exactly = 1) { discoveryService.stop() }
+    }
+
+    @Test
+    fun discoveryRoundAlsoScansForBleBoards() = runTest(testDispatcher) {
+        viewModel.startDiscoveryServiceTimed(timeMillis = 10_000L)
+        runCurrent()
+
+        verify(exactly = 1) { nearbyBleBoards.startScanRound(10.seconds) }
+    }
+
+    @Test
+    fun stoppingDiscoveryStopsTheBleScan() = runTest(testDispatcher) {
+        viewModel.startDiscoveryServiceTimed(timeMillis = 10_000L)
+        runCurrent()
+
+        viewModel.stopDiscoveryService()
+
+        verify(exactly = 1) { bleScanRound.stop() }
     }
 
     @Test

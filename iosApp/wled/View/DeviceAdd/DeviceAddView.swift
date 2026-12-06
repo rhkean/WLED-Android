@@ -55,6 +55,8 @@ struct DeviceAddView: View {
             .navigationBarTitleDisplayMode(.inline)
         }
         .presentationDetents([.medium])
+        .onAppear { viewModel.startBleScan() }
+        .onDisappear { viewModel.stopBleScan() }
     }
 }
 
