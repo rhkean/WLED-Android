@@ -22,10 +22,18 @@ struct DeviceListNavigationTests {
             observeTask.cancel()
             window.isHidden = true
             window.rootViewController = nil
+            UIView.setAnimationsEnabled(true)
         }
     }
 
     private func makeHarness(selectFirstDevice: Bool = true) async throws -> Harness {
+        // Without animations each navigation change lands at once: on a slow simulator, the edit route
+        // re-applied while the split view's reset was still animating left a push stuck mid-transition.
+        UIView.setAnimationsEnabled(false)
+        var harnessReady = false
+        defer {
+            if !harnessReady { UIView.setAnimationsEnabled(true) }
+        }
         let database = AppDatabase(inMemory: true)
         try await database.deviceRepository.insert(device: Device(
             macAddress: "AA:BB:CC:DD:EE:01",
@@ -74,6 +82,7 @@ struct DeviceListNavigationTests {
             try await waitUntil { window.rootViewController?.isViewLoaded == true }
         }
 
+        harnessReady = true
         return Harness(
             window: window,
             navigation: navigation,
