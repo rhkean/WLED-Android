@@ -4,7 +4,6 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.toList
@@ -14,35 +13,12 @@ import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
-import kotlin.time.Duration
 
 class GatedBleTest {
 
     private val availability = MutableStateFlow(BleAvailability.READY)
 
-    private class FakeConnection : BleConnection {
-        override val bleId = "9C:13:9E:BA:75:02"
-        override val status = MutableStateFlow(BleStatus.DISCONNECTED)
-        override val stateMessages: SharedFlow<BleMessage> = MutableSharedFlow()
-        var connectCalls = 0
-        var disconnectCalls = 0
-
-        override suspend fun connect(): BleStatus {
-            connectCalls++
-            status.value = BleStatus.CONNECTED
-            return BleStatus.CONNECTED
-        }
-
-        override suspend fun writeState(json: String) = true
-        override suspend fun request(line: String, timeout: Duration): BleMessage? = null
-
-        override suspend fun disconnect() {
-            disconnectCalls++
-            status.value = BleStatus.DISCONNECTED
-        }
-    }
-
-    private val inner = FakeConnection()
+    private val inner = FakeBleConnection()
 
     private fun gated(scope: CoroutineScope, availability: Flow<BleAvailability> = this.availability) =
         GatedBleConnection(inner, availability, scope)

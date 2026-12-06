@@ -1,0 +1,298 @@
+package ca.cgagnier.wlednativeandroid.service.ble
+
+import ca.cgagnier.wlednativeandroid.model.Device
+import ca.cgagnier.wlednativeandroid.model.wledapi.Info
+import ca.cgagnier.wlednativeandroid.service.api.defaultJson
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.advanceTimeBy
+import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.test.runTest
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertIs
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+import kotlin.time.Duration.Companion.seconds
+
+class NearbyBleBoardsTest {
+
+    private val advertisements = MutableSharedFlow<BleAdvertisement>()
+    private val connection = FakeBleConnection(bleId = BLE_ID, answers = mapOf("GET /json/info" to infoMessage()))
+    private val savedBoards = mutableMapOf<String, Info>()
+    private var pairedIds = setOf<String>()
+
+    private val store = object : PairedBleBoardStore {
+        override suspend fun isPaired(bleId: String) = bleId in pairedIds
+
+        override suspend fun save(bleId: String, info: Info): Device? {
+            val mac = info.macAddress ?: return null
+            savedBoards[bleId] = info
+            return Device(macAddress = mac, address = "", originalName = info.name, bleId = bleId)
+        }
+    }
+
+    private fun TestScope.nearby() = NearbyBleBoards(
+        scanner = { advertisements },
+        connectionFactory = { _, _ -> connection },
+        store = store,
+        json = defaultJson,
+        scope = backgroundScope,
+    )
+
+    private suspend fun TestScope.scanning(): NearbyBleBoards = nearby().also { boards ->
+        backgroundScope.launch { boards.scan(SCAN) }
+        runCurrent()
+    }
+
+    private suspend fun TestScope.found(bleId: String = BLE_ID, name: String? = "WLED-BLE", rssi: Int = -65) {
+        advertisements.emit(BleAdvertisement(bleId, name, rssi))
+        runCurrent()
+    }
+
+    @Test
+    fun foundBoardIsListed() = runTest {
+        val boards = scanning()
+
+        found()
+
+        assertEquals(NearbyBleBoard(BLE_ID, "WLED-BLE", -65), boards.boards.value[BLE_ID])
+    }
+
+    @Test
+    fun pairedBoardIsNotListed() = runTest {
+        pairedIds = setOf(BLE_ID)
+        val boards = scanning()
+
+        found()
+
+        assertTrue(boards.boards.value.isEmpty())
+    }
+
+    @Test
+    fun newAdvertisementUpdatesTheSignal() = runTest {
+        val boards = scanning()
+        found(rssi = -65)
+
+        found(rssi = -80)
+
+        assertEquals(-80, boards.boards.value.getValue(BLE_ID).rssi)
+    }
+
+    @Test
+    fun advertisementWithoutNameKeepsTheKnownName() = runTest {
+        val boards = scanning()
+        found(name = "WLED-BLE")
+
+        found(name = null)
+
+        assertEquals("WLED-BLE", boards.boards.value.getValue(BLE_ID).name)
+    }
+
+    @Test
+    fun boardMissedByOneFullScanStays() = runTest {
+        val boards = scanning()
+        found()
+        advanceTimeBy(SCAN + 1.seconds)
+
+        boards.scan(SCAN)
+
+        assertEquals(1, boards.boards.value[BLE_ID]?.missedScans)
+    }
+
+    @Test
+    fun boardMissedByTwoFullScansInARowIsRemoved() = runTest {
+        val boards = scanning()
+        found()
+        advanceTimeBy(SCAN + 1.seconds)
+
+        repeat(2) { boards.scan(SCAN) }
+
+        assertNull(boards.boards.value[BLE_ID])
+    }
+
+    @Test
+    fun advertisementResetsTheMissedScans() = runTest {
+        val boards = scanning()
+        found()
+        advanceTimeBy(SCAN + 1.seconds)
+        boards.scan(SCAN)
+        backgroundScope.launch { boards.scan(SCAN) }
+        runCurrent()
+
+        found()
+
+        assertEquals(0, boards.boards.value[BLE_ID]?.missedScans)
+    }
+
+    @Test
+    fun boardSeenDuringAFullScanCountsNoMiss() = runTest {
+        val boards = scanning()
+        found()
+        advanceTimeBy(SCAN + 1.seconds)
+        val nextScan = launch { boards.scan(SCAN) }
+        runCurrent()
+
+        found()
+        nextScan.join()
+
+        assertEquals(0, boards.boards.value[BLE_ID]?.missedScans)
+    }
+
+    @Test
+    fun cancelledScanCountsNoMiss() = runTest {
+        val boards = scanning()
+        found()
+        advanceTimeBy(SCAN + 1.seconds)
+        val nextScan = launch { boards.scan(SCAN) }
+        runCurrent()
+
+        nextScan.cancel()
+        nextScan.join()
+
+        assertEquals(0, boards.boards.value[BLE_ID]?.missedScans)
+    }
+
+    @Test
+    fun boardBeingPairedIsNotRemovedByAScan() = runTest {
+        val connecting = CompletableDeferred<Unit>()
+        connection.connectGate = connecting
+        val boards = scanning()
+        found()
+        advanceTimeBy(SCAN + 1.seconds)
+        val pairing = launch { boards.pair(BLE_ID) }
+        runCurrent()
+
+        repeat(2) { boards.scan(SCAN) } // the connecting board no longer advertises
+        val afterScan = boards.boards.value[BLE_ID]
+        connecting.complete(Unit)
+        pairing.join()
+
+        assertEquals(true, afterScan?.isPairing)
+    }
+
+    @Test
+    fun pairSavesTheBoardWithItsWifiMac() = runTest {
+        val boards = scanning()
+        found()
+
+        val result = boards.pair(BLE_ID)
+
+        assertEquals("aabbccddeeff", assertIs<BlePairingResult.Paired>(result).device.macAddress)
+    }
+
+    @Test
+    fun pairedBoardLeavesTheList() = runTest {
+        val boards = scanning()
+        found()
+
+        boards.pair(BLE_ID)
+
+        assertNull(boards.boards.value[BLE_ID])
+    }
+
+    @Test
+    fun pairDisconnectsAfterwards() = runTest {
+        val boards = scanning()
+        found()
+
+        boards.pair(BLE_ID)
+
+        assertEquals(1, connection.disconnectCalls)
+    }
+
+    @Test
+    fun pairReportsNotPairedWhenTheBoardRefuses() = runTest {
+        connection.connectResult = BleStatus.NOT_PAIRED
+        val boards = scanning()
+        found()
+
+        assertEquals(BlePairingResult.NotPaired, boards.pair(BLE_ID))
+    }
+
+    @Test
+    fun pairReportsConnectionFailed() = runTest {
+        connection.connectResult = BleStatus.DISCONNECTED
+        val boards = scanning()
+        found()
+
+        assertEquals(BlePairingResult.ConnectionFailed, boards.pair(BLE_ID))
+    }
+
+    @Test
+    fun pairReportsNoDeviceInfoWithoutAnAnswer() = runTest {
+        connection.answers = emptyMap()
+        val boards = scanning()
+        found()
+
+        assertEquals(BlePairingResult.NoDeviceInfo, boards.pair(BLE_ID))
+    }
+
+    @Test
+    fun pairReportsNoDeviceInfoWithoutAMac() = runTest {
+        connection.answers = mapOf("GET /json/info" to infoMessage(mac = null))
+        val boards = scanning()
+        found()
+
+        assertEquals(BlePairingResult.NoDeviceInfo, boards.pair(BLE_ID))
+    }
+
+    @Test
+    fun failedPairingDiscardsTheBoard() = runTest {
+        connection.connectResult = BleStatus.NOT_PAIRED
+        val boards = scanning()
+        found()
+
+        boards.pair(BLE_ID)
+
+        assertNull(boards.boards.value[BLE_ID])
+    }
+
+    @Test
+    fun discardedBoardIsListedAgainWhenFoundAgain() = runTest {
+        connection.connectResult = BleStatus.NOT_PAIRED
+        val boards = scanning()
+        found()
+        boards.pair(BLE_ID)
+
+        found()
+
+        assertEquals(BLE_ID, boards.boards.value[BLE_ID]?.bleId)
+    }
+
+    @Test
+    fun boardIsMarkedPairingWhilePairing() = runTest {
+        var duringPairing: NearbyBleBoard? = null
+        lateinit var boards: NearbyBleBoards
+        boards = NearbyBleBoards(
+            scanner = { advertisements },
+            connectionFactory = { _, _ ->
+                duringPairing = boards.boards.value[BLE_ID]
+                connection
+            },
+            store = store,
+            json = defaultJson,
+            scope = backgroundScope,
+        )
+        backgroundScope.launch { boards.scan(SCAN) }
+        runCurrent()
+        found()
+
+        boards.pair(BLE_ID)
+
+        assertEquals(true, duringPairing?.isPairing)
+    }
+
+    private companion object {
+        const val BLE_ID = "9C:13:9E:BA:75:02"
+        val SCAN = 10.seconds
+
+        fun infoMessage(mac: String? = "aabbccddeeff"): BleMessage {
+            val macField = mac?.let { """"mac": "$it",""" } ?: ""
+            val body = """{ $macField "name": "Kitchen", "ver": "0.15.3", "leds": {}, "wifi": {} }"""
+            return BleMessage(BleProtocol.STATUS_OK, body.encodeToByteArray())
+        }
+    }
+}

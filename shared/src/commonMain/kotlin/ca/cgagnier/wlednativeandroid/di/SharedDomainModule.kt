@@ -4,6 +4,9 @@ import ca.cgagnier.wlednativeandroid.domain.AddressValidator
 import ca.cgagnier.wlednativeandroid.service.DeviceConnectionManager
 import ca.cgagnier.wlednativeandroid.service.DeviceConnectionManagerConfig
 import ca.cgagnier.wlednativeandroid.service.DeviceFirstContactService
+import ca.cgagnier.wlednativeandroid.service.ble.DevicePairedBleBoardStore
+import ca.cgagnier.wlednativeandroid.service.ble.NearbyBleBoards
+import ca.cgagnier.wlednativeandroid.service.ble.PairedBleBoardStore
 import ca.cgagnier.wlednativeandroid.service.soundsync.SoundSyncDeviceConfigService
 import ca.cgagnier.wlednativeandroid.service.update.DeviceUpdateManager
 import ca.cgagnier.wlednativeandroid.service.update.ReleaseService
@@ -17,6 +20,8 @@ internal val sharedDomainModule: Module
     get() = module {
         singleOf(::AddressValidator)
         single { DeviceFirstContactService(get(), get(), get()) }
+        single<PairedBleBoardStore> { DevicePairedBleBoardStore(get(), get()) }
+        single { NearbyBleBoards(get(), get(), get(), get(), get()) }
         single { ReleaseService(get(), get(), get(IO_DISPATCHER)) }
         singleOf(::DeviceUpdateManager)
         single<UpdateTagResolver> { get<DeviceUpdateManager>() }

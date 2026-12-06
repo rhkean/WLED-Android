@@ -3,12 +3,14 @@ package ca.cgagnier.wlednativeandroid.service
 import ca.cgagnier.wlednativeandroid.model.Branch
 import ca.cgagnier.wlednativeandroid.model.Device
 import ca.cgagnier.wlednativeandroid.model.Repository
+import ca.cgagnier.wlednativeandroid.model.wledapi.Info
 import ca.cgagnier.wlednativeandroid.repository.DeviceDao
 import ca.cgagnier.wlednativeandroid.repository.DeviceRepository
 import ca.cgagnier.wlednativeandroid.repository.RepositoryDao
 import ca.cgagnier.wlednativeandroid.service.api.DeviceApiFactory
 import ca.cgagnier.wlednativeandroid.service.api.FakeTransportException
 import ca.cgagnier.wlednativeandroid.service.api.RecordingEngine
+import ca.cgagnier.wlednativeandroid.service.api.defaultJson
 import ca.cgagnier.wlednativeandroid.service.api.respondingWith
 import io.ktor.http.HttpStatusCode
 import kotlinx.coroutines.flow.Flow
@@ -138,6 +140,8 @@ class DeviceFirstContactServiceTest {
     private val repositoryDao = FakeRepositoryDao()
     private val deviceRepository = DeviceRepository(deviceDao)
     private val updatedCallbackDevices = mutableListOf<Device>()
+
+    private fun info(mac: String?): Info = defaultJson.decodeFromString(infoJson(mac = mac))
 
     private fun infoJson(
         name: String = "WLED Office",
@@ -338,6 +342,34 @@ class DeviceFirstContactServiceTest {
     }
 
     @Test
+    fun upsertPairedBleDeviceCreatesABluetoothOnlyDevice() = runTest {
+        val service = makeService(respondingWith(infoJson()))
+
+        service.upsertPairedBleDevice(BLE_ID, info(mac = "001122334455"))
+
+        val saved = deviceRepository.findDeviceByMacAddress("001122334455")
+        assertEquals("" to BLE_ID, saved?.address to saved?.bleId)
+    }
+
+    @Test
+    fun upsertPairedBleDeviceAddsThePairingToTheSavedDevice() = runTest {
+        deviceRepository.insert(Device(macAddress = "001122334455", address = "192.168.1.10", originalName = "WLED"))
+        val service = makeService(respondingWith(infoJson()))
+
+        service.upsertPairedBleDevice(BLE_ID, info(mac = "001122334455"))
+
+        val saved = deviceRepository.findDeviceByMacAddress("001122334455")
+        assertEquals("192.168.1.10" to BLE_ID, saved?.address to saved?.bleId)
+    }
+
+    @Test
+    fun upsertPairedBleDeviceIgnoresInfoWithoutMac() = runTest {
+        val service = makeService(respondingWith(infoJson()))
+
+        assertNull(service.upsertPairedBleDevice(BLE_ID, info(mac = null)))
+    }
+
+    @Test
     fun tryUpdateAddressPreservesExistingHostname() = runTest {
         deviceRepository.insert(
             Device(macAddress = "001122334455", address = "wled-office.local", originalName = "WLED Office"),
@@ -388,5 +420,9 @@ class DeviceFirstContactServiceTest {
         service.processDiscoveredDevice(rawAddress = "192.168.1.50", macAddress = null)
 
         assertTrue(deviceDao.devices.isEmpty())
+    }
+
+    private companion object {
+        const val BLE_ID = "9C:13:9E:BA:75:02"
     }
 }

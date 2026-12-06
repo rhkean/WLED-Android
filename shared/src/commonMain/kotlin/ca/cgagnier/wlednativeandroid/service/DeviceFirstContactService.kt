@@ -132,6 +132,31 @@ class DeviceFirstContactService(
         }
     }
 
+    /**
+     * Saves a board just paired over Bluetooth: creates it under its Wi-Fi MAC (with an empty address until
+     * discovery finds it on Wi-Fi), or adds the pairing to the device already saved with that MAC.
+     * The stored address is never changed here.
+     *
+     * @return the saved device, or null if [info] has no MAC.
+     */
+    suspend fun upsertPairedBleDevice(bleId: String, info: Info): Device? {
+        val macAddress = info.macAddress
+        if (macAddress.isNullOrEmpty()) {
+            logger.e { "Board $bleId sent info without a MAC address" }
+            return null
+        }
+        val existingDevice = repository.findDeviceByMacAddress(macAddress)
+        val device = if (existingDevice == null) {
+            createDevice(macAddress, address = "", info)
+        } else {
+            updateExistingDevice(existingDevice, existingDevice.address, info)
+        }
+        if (device.bleId != bleId) {
+            repository.updateBleId(device.macAddress, bleId)
+        }
+        return device.copy(bleId = bleId)
+    }
+
     private suspend fun createDevice(macAddress: String, address: String, info: Info): Device {
         logger.d { "Creating new device entry for MAC: $macAddress at address: $address" }
         val deviceRepositoryStr = getRepositoryFromInfo(info)

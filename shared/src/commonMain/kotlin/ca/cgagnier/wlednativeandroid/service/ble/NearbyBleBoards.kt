@@ -1,0 +1,180 @@
+package ca.cgagnier.wlednativeandroid.service.ble
+
+import ca.cgagnier.wlednativeandroid.model.BleSignalLevel
+import ca.cgagnier.wlednativeandroid.model.Device
+import ca.cgagnier.wlednativeandroid.model.wledapi.Info
+import ca.cgagnier.wlednativeandroid.repository.DeviceRepository
+import ca.cgagnier.wlednativeandroid.service.DeviceFirstContactService
+import co.touchlab.kermit.Logger
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.serialization.SerializationException
+import kotlinx.serialization.json.Json
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.seconds
+
+private val logger = Logger.withTag("NearbyBleBoards")
+
+/**
+ * A board found in a BLE scan that this phone hasn't paired with yet ("found, not paired").
+ * Kept in memory only: it is saved as a [Device] once pairing succeeds.
+ *
+ * @property isPairing A pairing attempt started from a tap is in progress.
+ * @property missedScans Full scans in a row that didn't see the board (reset by any advertisement).
+ */
+data class NearbyBleBoard(
+    val bleId: String,
+    val name: String?,
+    val rssi: Int,
+    val isPairing: Boolean = false,
+    val missedScans: Int = 0,
+) {
+    val signalLevel: BleSignalLevel get() = BleSignalLevel.fromRssi(rssi)
+}
+
+sealed interface BlePairingResult {
+    /** Paired and saved (or an existing device, matched by its Wi-Fi MAC, gained its Bluetooth pairing). */
+    data class Paired(val device: Device) : BlePairingResult
+
+    /** The board refused: it isn't in its pairing window (double-click its button), or the pairing was declined. */
+    data object NotPaired : BlePairingResult
+
+    /** Couldn't connect (out of range, Bluetooth off, BLE unavailable, ...). */
+    data object ConnectionFailed : BlePairingResult
+
+    /** Connected, but the board didn't answer `GET /json/info` with a usable Wi-Fi MAC. */
+    data object NoDeviceInfo : BlePairingResult
+}
+
+/** Where paired boards are stored: the device database, keyed by the Wi-Fi MAC. */
+interface PairedBleBoardStore {
+    suspend fun isPaired(bleId: String): Boolean
+
+    /** Saves the board under `info.mac` with [bleId]; null if [info] has no MAC. */
+    suspend fun save(bleId: String, info: Info): Device?
+}
+
+/**
+ * Boards found by BLE scans that aren't paired yet, and pairing them on request.
+ *
+ * A board leaves the list when pairing is attempted (saved on success, discarded on failure) or when two
+ * full scans in a row don't see it, and is added again the next time a scan sees it. Nothing here is persisted:
+ * the list starts empty with the app.
+ */
+class NearbyBleBoards(
+    private val scanner: BleScanner,
+    private val connectionFactory: BleConnectionFactory,
+    private val store: PairedBleBoardStore,
+    private val json: Json,
+    private val scope: CoroutineScope,
+) {
+    private val _boards = MutableStateFlow<Map<String, NearbyBleBoard>>(emptyMap())
+
+    /** Keyed by [NearbyBleBoard.bleId]. */
+    val boards: StateFlow<Map<String, NearbyBleBoard>> = _boards.asStateFlow()
+
+    /**
+     * Scans for [duration] (only while BLE is available, see [GatedBleScanner]), adding boards that aren't
+     * paired yet and refreshing the signal of those already listed. Several callers may scan at once.
+     *
+     * When the scan runs its full [duration], each board it didn't see counts a miss, and a board missed by
+     * [MISSED_SCANS_BEFORE_REMOVAL] full scans in a row is removed (out of range or switched off): one missed
+     * advertisement doesn't make it disappear. A board being paired is kept (it stops advertising once
+     * connected). A cancelled scan counts nothing.
+     */
+    suspend fun scan(duration: Duration = DEFAULT_SCAN_DURATION) {
+        val seen = mutableSetOf<String>()
+        withTimeoutOrNull(duration) {
+            scanner.scan().collect { advertisement ->
+                seen += advertisement.bleId
+                onAdvertisement(advertisement)
+            }
+        }
+        currentCoroutineContext().ensureActive()
+        _boards.update { boards ->
+            boards.mapValues { (bleId, board) ->
+                if (bleId in seen || board.isPairing) board else board.copy(missedScans = board.missedScans + 1)
+            }.filterValues { it.missedScans < MISSED_SCANS_BEFORE_REMOVAL }
+        }
+    }
+
+    private suspend fun onAdvertisement(advertisement: BleAdvertisement) {
+        if (store.isPaired(advertisement.bleId)) return
+        _boards.update { boards ->
+            val known = boards[advertisement.bleId]
+            val board = known?.copy(rssi = advertisement.rssi, name = advertisement.name ?: known.name, missedScans = 0)
+                ?: NearbyBleBoard(advertisement.bleId, advertisement.name, advertisement.rssi)
+            boards + (board.bleId to board)
+        }
+    }
+
+    /**
+     * Connects to the board (the phone pairs if it has no bond yet: the board must be in its pairing window),
+     * reads its info and saves it. Always disconnects afterwards, and removes the board from [boards].
+     */
+    suspend fun pair(bleId: String): BlePairingResult {
+        _boards.update { boards -> boards[bleId]?.let { boards + (bleId to it.copy(isPairing = true)) } ?: boards }
+        val connection = connectionFactory.create(bleId, scope)
+        return try {
+            pairWith(connection).also { logger.i { "Pairing $bleId: $it" } }
+        } finally {
+            withContext(NonCancellable) {
+                connection.disconnect()
+                _boards.update { it - bleId }
+            }
+        }
+    }
+
+    private suspend fun pairWith(connection: BleConnection): BlePairingResult {
+        when (connection.connect()) {
+            BleStatus.CONNECTED -> Unit
+            BleStatus.NOT_PAIRED -> return BlePairingResult.NotPaired
+            BleStatus.CONNECTING, BleStatus.DISCONNECTED -> return BlePairingResult.ConnectionFailed
+        }
+        val answer = connection.request(INFO_REQUEST)
+        val info = answer?.takeIf { it.isOk }?.let { decodeInfo(it.bodyText()) }
+            ?: return BlePairingResult.NoDeviceInfo
+        val device = store.save(connection.bleId, info) ?: return BlePairingResult.NoDeviceInfo
+        return BlePairingResult.Paired(device)
+    }
+
+    private fun decodeInfo(text: String): Info? = try {
+        json.decodeFromString<Info>(text)
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: SerializationException) {
+        logger.w(e) { "Unreadable info from the board" }
+        null
+    } catch (e: IllegalArgumentException) {
+        logger.w(e) { "Unreadable info from the board" }
+        null
+    }
+
+    companion object {
+        /** Same as a discovery round. */
+        val DEFAULT_SCAN_DURATION: Duration = 10.seconds
+
+        /** Full scans in a row that must miss a board before it is removed. */
+        const val MISSED_SCANS_BEFORE_REMOVAL = 2
+        private const val INFO_REQUEST = "GET /json/info"
+    }
+}
+
+/** [PairedBleBoardStore] on the device database. */
+class DevicePairedBleBoardStore(
+    private val repository: DeviceRepository,
+    private val firstContact: DeviceFirstContactService,
+) : PairedBleBoardStore {
+    override suspend fun isPaired(bleId: String): Boolean = repository.findDeviceByBleId(bleId) != null
+
+    override suspend fun save(bleId: String, info: Info): Device? = firstContact.upsertPairedBleDevice(bleId, info)
+}
