@@ -17,6 +17,9 @@ env:
   # Re-record reference images that no longer match (and upload them as artifacts)
   RECORD_ANDROID_SCREENSHOTS: 'false'
   RECORD_IOS_SNAPSHOTS: 'false'
+  # Stress mode: run only these iOS tests (xcodebuild -only-testing value), this many times; empty = normal run
+  IOS_ONLY_TESTING: 'wledTests/DeviceListNavigationTests'
+  IOS_TEST_ITERATIONS: '30'
 
 permissions:
   contents: read
@@ -122,7 +125,10 @@ jobs:
           if [ "$RECORD_IOS_SNAPSHOTS" = "true" ]; then
             export TEST_RUNNER_SNAPSHOT_TESTING_RECORD=failed
           fi
-          SKIP_KMP_BUILD=1 xcodebuild test \
+          EXTRA_ARGS=()
+          if [ -n "$IOS_ONLY_TESTING" ]; then EXTRA_ARGS+=("-only-testing:$IOS_ONLY_TESTING"); fi
+          if [ -n "$IOS_TEST_ITERATIONS" ]; then EXTRA_ARGS+=(-test-iterations "$IOS_TEST_ITERATIONS"); fi
+          SKIP_KMP_BUILD=1 xcodebuild test "${EXTRA_ARGS[@]}" \
             -project iosApp/wled.xcodeproj \
             -scheme wled \
             -destination "$DEST" \
