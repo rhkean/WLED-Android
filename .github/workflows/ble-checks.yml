@@ -1,0 +1,170 @@
+# Fork-only helper (branch ci/ble-checks, never part of an upstream PR).
+# Builds and tests the iOS app on a GitHub-hosted Mac and regenerates screenshot/snapshot
+# reference images, for development without a Mac or an x86-64 machine.
+#
+# Runs on every push to ci/ble-checks; "Re-run all jobs" in the Actions tab checks out the
+# target branch's latest commit again. Change TARGET_REF / RECORD_* below and push to re-run.
+name: BLE checks (fork)
+
+on:
+  push:
+    branches:
+      - ci/ble-checks
+  workflow_dispatch:
+
+env:
+  TARGET_REF: feature/ble-transport
+  # Re-record reference images that no longer match (and upload them as artifacts)
+  RECORD_ANDROID_SCREENSHOTS: 'true'
+  RECORD_IOS_SNAPSHOTS: 'true'
+
+permissions:
+  contents: read
+
+jobs:
+  android-screenshots:
+    name: Android screenshots (x86-64)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ env.TARGET_REF }}
+
+      - uses: actions/setup-java@v6
+        with:
+          java-version: '17'
+          distribution: 'temurin'
+
+      - uses: gradle/actions/setup-gradle@v6.4.1
+
+      - name: Update screenshot references
+        if: env.RECORD_ANDROID_SCREENSHOTS == 'true'
+        run: ./gradlew :app:updateDebugScreenshotTestDefaultTestSuite
+
+      - name: Validate screenshots
+        run: ./gradlew :app:testDebugScreenshotTestDefaultTestSuite
+
+      - name: Upload screenshot references
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: android-screenshot-references
+          path: app/src/screenshotTestDefaultDebug/reference/
+          retention-days: 7
+
+      - name: Upload screenshot report
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: android-screenshot-report
+          path: |
+            app/build/reports/tests/testDebugScreenshotTestDefaultTestSuite/
+            app/build/intermediates/debug/testDebugScreenshotTestDefaultTestSuite/results/
+          if-no-files-found: ignore
+          retention-days: 7
+
+  ios:
+    name: iOS build, tests and snapshots
+    runs-on: macos-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ env.TARGET_REF }}
+
+      - name: Select the newest Xcode
+        run: |
+          ls -d /Applications/Xcode*.app
+          XCODE=$(ls -d /Applications/Xcode_*.app | sort -V | tail -1)
+          sudo xcode-select -s "$XCODE"
+          xcodebuild -version
+          echo "### Xcode: $(xcodebuild -version | head -1) (upstream CI uses 27.2)" >> "$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/setup-java@v6
+        with:
+          java-version: '17'
+          distribution: 'temurin'
+
+      - uses: gradle/actions/setup-gradle@v6.4.1
+
+      - name: Shared iOS tests and XCFramework
+        run: |
+          ./gradlew -Pwled.ios.simulatorOnly=true :shared:iosSimulatorArm64Test :shared:assembleSharedDebugXCFramework
+          ./gradlew --stop
+
+      # Same as upstream check.yml: SwiftLint runs separately, so skip its build plugin
+      - name: Disable SwiftLint build tool plugin
+        run: |
+          python3 - <<'PY'
+          import pathlib, re, sys
+          pbxproj = pathlib.Path("iosApp/wled.xcodeproj/project.pbxproj")
+          text = pbxproj.read_text(encoding="utf-8")
+          match = re.search(
+              r'([0-9A-F]{24}) /\* PBXTargetDependency \*/ = \{\s*isa = PBXTargetDependency;\s*productRef = [0-9A-F]{24} /\* SwiftLintBuildToolPlugin \*/;\s*\};',
+              text,
+          )
+          if not match:
+              print("SwiftLintBuildToolPlugin target dependency not found; continuing without change.")
+              sys.exit(0)
+          dep_id = match.group(1)
+          updated, count = re.subn(rf'^[ \t]*{dep_id} /\* PBXTargetDependency \*/,\r?\n', '', text, flags=re.MULTILINE)
+          if count != 1:
+              sys.exit(f"Expected to remove 1 SwiftLintBuildToolPlugin dependency entry, removed {count}.")
+          pbxproj.write_text(updated, encoding="utf-8")
+          PY
+
+      - name: Build and test iOS app
+        id: xcodebuild
+        run: |
+          set -o pipefail
+          DEST=$(xcrun simctl list devices available | grep -m1 "iPhone " | sed -E 's/^[[:space:]]*(iPhone [^()]+).*/platform=iOS Simulator,name=\1/' | xargs)
+          echo "Selected destination: $DEST"
+          # swift-snapshot-testing reads SNAPSHOT_TESTING_RECORD; xcodebuild passes TEST_RUNNER_* to the tests
+          if [ "$RECORD_IOS_SNAPSHOTS" = "true" ]; then
+            export TEST_RUNNER_SNAPSHOT_TESTING_RECORD=failed
+          fi
+          SKIP_KMP_BUILD=1 xcodebuild test \
+            -project iosApp/wled.xcodeproj \
+            -scheme wled \
+            -destination "$DEST" \
+            -resultBundlePath iosApp/build/TestResults.xcresult \
+            -skipPackagePluginValidation \
+            -skipMacroValidation \
+            -parallel-testing-enabled NO \
+            -maximum-concurrent-test-simulator-destinations 1 \
+            COMPILER_INDEX_STORE_ENABLE=NO \
+            ONLY_ACTIVE_ARCH=YES \
+            CODE_SIGN_IDENTITY="" \
+            CODE_SIGNING_REQUIRED=NO 2>&1 | tee xcodebuild.log
+
+      - name: Summarize compiler warnings
+        if: always()
+        run: |
+          {
+            echo "### Swift compiler warnings in iosApp/"
+            grep -E "/iosApp/.*\.swift:[0-9]+:[0-9]+: warning:" xcodebuild.log | sed -E 's|.*/iosApp/|iosApp/|' | sort -u || true
+            echo
+            echo "### Snapshot files changed"
+            git status --short -- iosApp/wledTests/__Snapshots__ || true
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload iOS snapshots
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: ios-snapshots
+          path: iosApp/wledTests/__Snapshots__/
+          retention-days: 7
+
+      - name: Upload iOS test results
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: ios-test-results
+          path: |
+            xcodebuild.log
+            iosApp/build/TestResults.xcresult
+            shared/build/reports/tests/iosSimulatorArm64Test/
+          if-no-files-found: ignore
+          retention-days: 7
