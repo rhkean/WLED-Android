@@ -183,6 +183,11 @@ class DeviceConnectionManager(
         return toConnect
     }
 
+    /**
+     * Applies a new device list. A device already listed keeps its status: the manager applies status changes
+     * as its connection reports them, and a status set with [updateDeviceState] must survive the list arriving
+     * again. A new device takes its connection's status.
+     */
     private fun mergeDeviceListState(newDeviceList: List<Device>) {
         val statusByMac = synchronized(lock) {
             for (device in newDeviceList) {
@@ -197,8 +202,6 @@ class DeviceConnectionManager(
             val currentMap = currentList.associateBy { it.device.macAddress }
             newDeviceList.map { device ->
                 val current = currentMap[device.macAddress]
-                val currentStatus = statusByMac[device.macAddress] ?: WebsocketStatus.DISCONNECTED
-
                 if (current != null) {
                     val effectiveLastSeen = maxOf(current.device.lastSeen, device.lastSeen)
                     val effectiveDevice = device.copy(lastSeen = effectiveLastSeen)
@@ -212,14 +215,13 @@ class DeviceConnectionManager(
 
                     current.copy(
                         device = effectiveDevice,
-                        websocketStatus = currentStatus,
                         updateVersionTag = updateTag,
                     )
                 } else {
                     DeviceWithState(
                         device = device,
                         stateInfo = null,
-                        websocketStatus = currentStatus,
+                        websocketStatus = statusByMac[device.macAddress] ?: WebsocketStatus.DISCONNECTED,
                     )
                 }
             }

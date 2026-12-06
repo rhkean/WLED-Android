@@ -35,4 +35,21 @@ class DeviceConnectionManagerUpdateStateTest {
 
         assertEquals(set, manager.allDevicesWithState.value.single())
     }
+
+    @Test
+    fun theDeviceListArrivingAgainDoesNotOverwriteASetState() = runTest {
+        val manager = createTestManager(store, factory)
+        store.allDevicesFlow.value = listOf(device)
+        advanceUntilIdle()
+        factory.createdConnections.getValue(device.address).pause() // reports "disconnected"
+        advanceUntilIdle()
+        manager.updateDeviceState(
+            DeviceWithState(device = device, stateInfo = null, websocketStatus = WebsocketStatus.CONNECTED),
+        )
+
+        store.allDevicesFlow.value = listOf(device.copy(lastSeen = 1))
+        advanceUntilIdle()
+
+        assertEquals(WebsocketStatus.CONNECTED, manager.allDevicesWithState.value.single().websocketStatus)
+    }
 }
