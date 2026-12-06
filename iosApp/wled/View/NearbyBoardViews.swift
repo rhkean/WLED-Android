@@ -124,7 +124,7 @@ struct NearbyBoardPicker: View {
             .disabled(viewModel.isBleScanning)
             .accessibilityLabel(Text("Scan for Bluetooth boards"))
 
-            Picker("Nearby Bluetooth boards", selection: selection) {
+            Picker("Bluetooth Devices", selection: selection) {
                 Text(viewModel.nearbyBoards.isEmpty ? "No boards found yet" : "Choose a board")
                     .tag(String?.none)
                 ForEach(viewModel.nearbyBoards, id: \.bleId) { board in

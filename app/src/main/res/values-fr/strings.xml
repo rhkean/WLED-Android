@@ -63,7 +63,7 @@
     <string name="ble_connection_failed">Impossible de se connecter à la carte en Bluetooth.</string>
     <string name="ble_no_device_info">La carte n\'a pas envoyé ses informations. Réessayez.</string>
     <string name="ble_scan">Rechercher des cartes Bluetooth</string>
-    <string name="ble_nearby_boards">Cartes Bluetooth à proximité</string>
+    <string name="ble_nearby_boards">Appareils Bluetooth</string>
     <string name="ble_no_boards_found">Aucune carte trouvée pour l\'instant</string>
     <string name="ble_needs_repairing">Jumelage à refaire</string>
     <string name="show_hidden_devices">Afficher les appareils cachés</string>

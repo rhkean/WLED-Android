@@ -1159,6 +1159,35 @@
         }
       }
     },
+    "Bluetooth Devices" : {
+      "comment" : "Label of the menu of Bluetooth devices found on the add-device screen.",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bluetooth-Geräte"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bluetooth Devices"
+          }
+        },
+        "fr-CA" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Appareils Bluetooth"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "蓝牙设备"
+          }
+        }
+      }
+    },
     "Bluetooth signal: %lld dBm" : {
       "comment" : "Accessibility label of the Bluetooth signal icon. The argument is the signal strength in dBm.",
       "localizations" : {
@@ -3024,35 +3053,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "声音同步需要麦克风权限"
-          }
-        }
-      }
-    },
-    "Nearby Bluetooth boards" : {
-      "comment" : "Label of the menu of boards found over Bluetooth on the add-device screen.",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Bluetooth-Boards in der Nähe"
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Nearby Bluetooth boards"
-          }
-        },
-        "fr-CA" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Cartes Bluetooth à proximité"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "附近的蓝牙控制板"
           }
         }
       }

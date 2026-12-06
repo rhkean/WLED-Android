@@ -59,7 +59,7 @@
     <string name="ble_connection_failed">无法通过蓝牙连接到控制板。</string>
     <string name="ble_no_device_info">控制板未发送其信息。请重试。</string>
     <string name="ble_scan">搜索蓝牙控制板</string>
-    <string name="ble_nearby_boards">附近的蓝牙控制板</string>
+    <string name="ble_nearby_boards">蓝牙设备</string>
     <string name="ble_no_boards_found">尚未找到控制板</string>
     <string name="ble_needs_repairing">需要重新配对</string>
     <string name="show_hidden_devices">显示已隐藏的设备</string>

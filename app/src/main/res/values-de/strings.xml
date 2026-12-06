@@ -62,7 +62,7 @@
     <string name="ble_connection_failed">Keine Bluetooth-Verbindung zum Board möglich.</string>
     <string name="ble_no_device_info">Das Board hat seine Daten nicht gesendet. Versuche es erneut.</string>
     <string name="ble_scan">Nach Bluetooth-Boards suchen</string>
-    <string name="ble_nearby_boards">Bluetooth-Boards in der Nähe</string>
+    <string name="ble_nearby_boards">Bluetooth-Geräte</string>
     <string name="ble_no_boards_found">Noch keine Boards gefunden</string>
     <string name="ble_needs_repairing">Muss neu gekoppelt werden</string>
     <string name="show_hidden_devices">Verborgene Geräte anzeigen</string>

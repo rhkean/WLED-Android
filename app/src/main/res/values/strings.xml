@@ -63,7 +63,7 @@
     <string name="ble_connection_failed">Couldn\'t connect to the board over Bluetooth.</string>
     <string name="ble_no_device_info">The board didn\'t send its details. Try again.</string>
     <string name="ble_scan">Scan for Bluetooth boards</string>
-    <string name="ble_nearby_boards">Nearby Bluetooth boards</string>
+    <string name="ble_nearby_boards">Bluetooth Devices</string>
     <string name="ble_no_boards_found">No boards found yet</string>
     <string name="ble_needs_repairing">Needs re-pairing</string>
     <string name="show_hidden_devices">Show Hidden Devices</string>
