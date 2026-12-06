@@ -618,8 +618,19 @@ class DeviceConnectionManager(
         store.delete(device)
     }
 
+    /**
+     * For tests and previews: sets a device's state, and stops applying what its connection reports (which
+     * would otherwise overwrite it, e.g. a connection's first "disconnected" arriving after this call).
+     */
     fun updateDeviceState(deviceWithState: DeviceWithState) {
-        updateDevice(deviceWithState.device.macAddress) { deviceWithState }
+        val mac = deviceWithState.device.macAddress
+        synchronized(lock) {
+            sessions[mac]?.let {
+                it.connectionJob?.cancel()
+                it.connectionJob = null
+            }
+        }
+        updateDevice(mac) { deviceWithState }
     }
 
     /**

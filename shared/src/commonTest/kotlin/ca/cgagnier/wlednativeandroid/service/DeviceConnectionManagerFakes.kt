@@ -13,6 +13,8 @@ import ca.cgagnier.wlednativeandroid.service.websocket.DeviceConnectionFactory
 import ca.cgagnier.wlednativeandroid.service.websocket.WebsocketStatus
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -21,6 +23,9 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.job
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.TestScope
 
 // Fakes shared by the DeviceConnectionManager tests
 
@@ -149,4 +154,24 @@ internal class FakeRepositoryIdResolver : RepositoryIdResolver {
         callCount++
         return idToReturn
     }
+}
+
+/** A manager over [store] and [factory] that runs on the test scheduler. */
+internal fun TestScope.createTestManager(
+    store: FakeDeviceStore,
+    factory: FakeDeviceConnectionFactory,
+): DeviceConnectionManager {
+    val testDispatcher = StandardTestDispatcher(testScheduler)
+    val scope = CoroutineScope(testDispatcher + SupervisorJob())
+    coroutineContext.job.invokeOnCompletion { scope.cancel() }
+    return DeviceConnectionManager(
+        store = store,
+        connectionFactory = factory,
+        connectivity = FakeNetworkConnectivityManager(isConnected = true),
+        updateTagResolver = FakeUpdateTagResolver(),
+        repositoryIdResolver = FakeRepositoryIdResolver(),
+        coroutineScope = scope,
+        backgroundDispatcher = testDispatcher,
+        ioDispatcher = testDispatcher,
+    )
 }

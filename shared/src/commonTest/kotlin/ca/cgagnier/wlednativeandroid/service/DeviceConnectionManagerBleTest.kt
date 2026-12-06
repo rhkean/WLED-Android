@@ -4,12 +4,7 @@ import ca.cgagnier.wlednativeandroid.model.Device
 import ca.cgagnier.wlednativeandroid.model.wledapi.DeviceStateInfo
 import ca.cgagnier.wlednativeandroid.service.websocket.ConnectionLink
 import ca.cgagnier.wlednativeandroid.service.websocket.DeviceTransport
-import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
-import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.cancel
-import kotlinx.coroutines.job
-import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
@@ -24,23 +19,7 @@ class DeviceConnectionManagerBleTest {
     private val store = FakeDeviceStore()
     private val factory = FakeDeviceConnectionFactory()
 
-    private fun TestScope.createManager(): DeviceConnectionManager {
-        val testDispatcher = StandardTestDispatcher(testScheduler)
-        val scope = CoroutineScope(testDispatcher + SupervisorJob())
-        coroutineContext.job.invokeOnCompletion { scope.cancel() }
-        return DeviceConnectionManager(
-            store = store,
-            connectionFactory = factory,
-            connectivity = FakeNetworkConnectivityManager(isConnected = true),
-            updateTagResolver = FakeUpdateTagResolver(),
-            repositoryIdResolver = FakeRepositoryIdResolver(),
-            coroutineScope = scope,
-            backgroundDispatcher = testDispatcher,
-            ioDispatcher = testDispatcher,
-        )
-    }
-
-    private fun TestScope.managing(device: Device): DeviceConnectionManager = createManager().also {
+    private fun TestScope.managing(device: Device): DeviceConnectionManager = createTestManager(store, factory).also {
         store.allDevicesFlow.value = listOf(device)
         advanceUntilIdle()
     }
