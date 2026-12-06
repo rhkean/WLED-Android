@@ -49,6 +49,18 @@
     <string name="enable_bluetooth_description">当设备无法通过 Wi-Fi 连接时，通过蓝牙控制设备。</string>
     <string name="enable_bluetooth_location_note">在此 Android 版本上，蓝牙需要位置权限。WLED 绝不会使用你的位置。</string>
     <string name="bluetooth_permission_denied">蓝牙权限被拒绝。再次打开开关以授予权限。</string>
+    <string name="nearby_ble_devices">附近发现（蓝牙）</string>
+    <string name="ble_found_not_paired">已发现，未配对</string>
+    <string name="ble_pairing">正在配对…</string>
+    <string name="ble_unnamed_board">WLED（蓝牙）</string>
+    <string name="ble_signal_strength">蓝牙信号：<xliff:g example="-62" id="strength">%1$d</xliff:g> dBm</string>
+    <string name="ble_paired"><xliff:g example="Kitchen" id="name">%1$s</xliff:g> 已配对</string>
+    <string name="ble_pairing_refused">控制板拒绝配对。双击其按钮打开配对窗口，然后重试。</string>
+    <string name="ble_connection_failed">无法通过蓝牙连接到控制板。</string>
+    <string name="ble_no_device_info">控制板未发送其信息。请重试。</string>
+    <string name="ble_scan">搜索蓝牙控制板</string>
+    <string name="ble_nearby_boards">附近的蓝牙控制板</string>
+    <string name="ble_no_boards_found">尚未找到控制板</string>
     <string name="show_hidden_devices">显示已隐藏的设备</string>
     <string name="hide_hidden_devices">隐藏已隐藏的设备</string>
     <string name="show_offline_devices_last">离线设备显示在底部</string>

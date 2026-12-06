@@ -53,6 +53,18 @@
     <string name="enable_bluetooth_description">Contrôler les appareils par Bluetooth lorsqu\'ils ne sont pas joignables par Wi-Fi.</string>
     <string name="enable_bluetooth_location_note">Sur cette version d\'Android, le Bluetooth nécessite l\'accès à la position. WLED n\'utilise jamais votre position.</string>
     <string name="bluetooth_permission_denied">Autorisation Bluetooth refusée. Réactivez l\'option pour l\'accorder.</string>
+    <string name="nearby_ble_devices">Trouvés à proximité (Bluetooth)</string>
+    <string name="ble_found_not_paired">Trouvé, non jumelé</string>
+    <string name="ble_pairing">Jumelage…</string>
+    <string name="ble_unnamed_board">WLED (Bluetooth)</string>
+    <string name="ble_signal_strength">Signal Bluetooth : <xliff:g example="-62" id="strength">%1$d</xliff:g> dBm</string>
+    <string name="ble_paired"><xliff:g example="Kitchen" id="name">%1$s</xliff:g> jumelé</string>
+    <string name="ble_pairing_refused">La carte a refusé le jumelage. Appuyez deux fois sur son bouton pour ouvrir la fenêtre de jumelage, puis réessayez.</string>
+    <string name="ble_connection_failed">Impossible de se connecter à la carte en Bluetooth.</string>
+    <string name="ble_no_device_info">La carte n\'a pas envoyé ses informations. Réessayez.</string>
+    <string name="ble_scan">Rechercher des cartes Bluetooth</string>
+    <string name="ble_nearby_boards">Cartes Bluetooth à proximité</string>
+    <string name="ble_no_boards_found">Aucune carte trouvée pour l\'instant</string>
     <string name="show_hidden_devices">Afficher les appareils cachés</string>
     <string name="hide_hidden_devices">Cacher les appareils cachés</string>
     <string name="show_offline_devices_last">Afficher les appareils hors-ligne en dernier</string>

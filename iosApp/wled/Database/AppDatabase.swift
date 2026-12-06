@@ -185,6 +185,9 @@ extension DeviceFirstContactService: @retroactive @unchecked Sendable {}
 extension AddressValidator: @retroactive @unchecked Sendable {}
 extension SoundSyncDeviceConfigService: @retroactive @unchecked Sendable {}
 extension NearbyBleBoards: @retroactive @unchecked Sendable {}
+extension NearbyBleBoard: @retroactive @unchecked Sendable {}
+extension BlePairingResult: @retroactive @unchecked Sendable {}
+extension BleScanRound: @retroactive @unchecked Sendable {}
 extension SoundSyncDeviceConfig: @retroactive @unchecked Sendable {}
 extension SoundSyncUnicastTarget: @retroactive @unchecked Sendable {}
 extension Shared.DeviceWithState: @retroactive @unchecked Sendable {}

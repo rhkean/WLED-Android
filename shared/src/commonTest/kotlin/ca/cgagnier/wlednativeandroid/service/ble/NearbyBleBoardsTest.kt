@@ -198,27 +198,33 @@ class NearbyBleBoardsTest {
     }
 
     @Test
-    fun continuousScanKeepsScanningAfterARound() = runTest {
-        val boards = nearby()
-        boards.startContinuousScan()
-        advanceTimeBy(NearbyBleBoards.DEFAULT_SCAN_DURATION * 2 + 5.seconds) // in the third round
+    fun scanRoundInSecondsEndsAfterThoseSeconds() = runTest {
+        val round = nearby().startScanRound(seconds = 15)
+        advanceTimeBy(14.seconds)
 
-        found()
+        val activeBeforeTheEnd = round.isActive
+        advanceTimeBy(2.seconds)
 
-        assertEquals(BLE_ID, boards.boards.value[BLE_ID]?.bleId)
+        assertEquals(true to false, activeBeforeTheEnd to round.isActive)
     }
 
     @Test
-    fun stoppedContinuousScanFindsNothing() = runTest {
-        val boards = nearby()
-        val scan = boards.startContinuousScan()
-        runCurrent()
-        scan.stop()
-        runCurrent()
+    fun joinWaitsForTheRoundToEnd() = runTest {
+        val round = nearby().startScanRound(SCAN)
 
-        found()
+        round.join()
 
-        assertTrue(boards.boards.value.isEmpty())
+        assertEquals(SCAN.inWholeMilliseconds, testScheduler.currentTime)
+    }
+
+    @Test
+    fun sortedBoardsAreSortedByNameWithUnnamedLast() = runTest {
+        val boards = scanning()
+        found(bleId = "C", name = null)
+        found(bleId = "B", name = "kitchen")
+        found(bleId = "A", name = "Attic")
+
+        assertEquals(listOf("A", "B", "C"), boards.sortedBoards.value.map { it.bleId })
     }
 
     @Test

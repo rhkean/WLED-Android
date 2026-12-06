@@ -13,8 +13,11 @@ import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -43,18 +46,19 @@ data class NearbyBleBoard(
     val signalLevel: BleSignalLevel get() = BleSignalLevel.fromRssi(rssi)
 }
 
-sealed interface BlePairingResult {
+/** Sealed class rather than interface: Swift can then mark it Sendable (see AppDatabase.swift). */
+sealed class BlePairingResult {
     /** Paired and saved (or an existing device, matched by its Wi-Fi MAC, gained its Bluetooth pairing). */
-    data class Paired(val device: Device) : BlePairingResult
+    data class Paired(val device: Device) : BlePairingResult()
 
     /** The board refused: it isn't in its pairing window (double-click its button), or the pairing was declined. */
-    data object NotPaired : BlePairingResult
+    data object NotPaired : BlePairingResult()
 
     /** Couldn't connect (out of range, Bluetooth off, BLE unavailable, ...). */
-    data object ConnectionFailed : BlePairingResult
+    data object ConnectionFailed : BlePairingResult()
 
     /** Connected, but the board didn't answer `GET /json/info` with a usable Wi-Fi MAC. */
-    data object NoDeviceInfo : BlePairingResult
+    data object NoDeviceInfo : BlePairingResult()
 }
 
 /** A background scan started by [NearbyBleBoards]; [stop] ends it early (an unfinished round counts no misses). */
@@ -62,6 +66,9 @@ class BleScanRound internal constructor(private val job: Job) {
     val isActive: Boolean get() = job.isActive
 
     fun stop() = job.cancel()
+
+    /** Suspends until the round ends (finished or stopped). */
+    suspend fun join() = job.join()
 }
 
 /** Where paired boards are stored: the device database, keyed by the Wi-Fi MAC. */
@@ -90,6 +97,13 @@ class NearbyBleBoards(
 
     /** Keyed by [NearbyBleBoard.bleId]. */
     val boards: StateFlow<Map<String, NearbyBleBoard>> = _boards.asStateFlow()
+
+    /** [boards] for display, sorted by name (unnamed boards last, then by [NearbyBleBoard.bleId]). */
+    val sortedBoards: StateFlow<List<NearbyBleBoard>> = _boards
+        .map { boards ->
+            boards.values.sortedWith(compareBy({ it.name == null }, { it.name?.lowercase() }, { it.bleId }))
+        }
+        .stateIn(scope, SharingStarted.Eagerly, emptyList())
 
     /**
      * Scans for [duration] (only while BLE is available, see [GatedBleScanner]), adding boards that aren't
@@ -122,12 +136,8 @@ class NearbyBleBoards(
     /** Runs one [scan] round of [duration] in the background. */
     fun startScanRound(duration: Duration): BleScanRound = BleScanRound(scope.launch { scan(duration) })
 
-    /** Runs [scan] rounds back to back until stopped (e.g. while the add-device screen is open). */
-    fun startContinuousScan(): BleScanRound = BleScanRound(
-        scope.launch {
-            while (true) scan(DEFAULT_SCAN_DURATION)
-        },
-    )
+    /** Runs one [scan] round of [seconds] in the background (Swift-friendly; e.g. the add-device scan button). */
+    fun startScanRound(seconds: Int): BleScanRound = startScanRound(seconds.seconds)
 
     private suspend fun onAdvertisement(advertisement: BleAdvertisement) {
         if (store.isPaired(advertisement.bleId)) return
@@ -184,6 +194,9 @@ class NearbyBleBoards(
     companion object {
         /** Same as a discovery round. */
         val DEFAULT_SCAN_DURATION: Duration = 10.seconds
+
+        /** Length of the scan started by the add-device screen's Bluetooth scan button. */
+        const val ADD_DEVICE_SCAN_SECONDS = 15
 
         /** Full scans in a row that must miss a board before it is removed. */
         const val MISSED_SCANS_BEFORE_REMOVAL = 2

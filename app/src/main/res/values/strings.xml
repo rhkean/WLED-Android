@@ -53,6 +53,18 @@
     <string name="enable_bluetooth_description">Control devices over Bluetooth when they can\'t be reached over Wi-Fi.</string>
     <string name="enable_bluetooth_location_note">On this Android version, Bluetooth needs location access. WLED never uses your location.</string>
     <string name="bluetooth_permission_denied">Bluetooth permission denied. Turn the switch on again to grant it.</string>
+    <string name="nearby_ble_devices">Found Nearby (Bluetooth)</string>
+    <string name="ble_found_not_paired">Found, not paired</string>
+    <string name="ble_pairing">Pairing…</string>
+    <string name="ble_unnamed_board">WLED (Bluetooth)</string>
+    <string name="ble_signal_strength">Bluetooth signal: <xliff:g example="-62" id="strength">%1$d</xliff:g> dBm</string>
+    <string name="ble_paired"><xliff:g example="Kitchen" id="name">%1$s</xliff:g> paired</string>
+    <string name="ble_pairing_refused">The board refused to pair. Double-click its button to open the pairing window, then try again.</string>
+    <string name="ble_connection_failed">Couldn\'t connect to the board over Bluetooth.</string>
+    <string name="ble_no_device_info">The board didn\'t send its details. Try again.</string>
+    <string name="ble_scan">Scan for Bluetooth boards</string>
+    <string name="ble_nearby_boards">Nearby Bluetooth boards</string>
+    <string name="ble_no_boards_found">No boards found yet</string>
     <string name="show_hidden_devices">Show Hidden Devices</string>
     <string name="hide_hidden_devices">Hide Hidden Devices</string>
     <string name="show_offline_devices_last">Show Offline Devices Last</string>

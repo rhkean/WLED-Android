@@ -3,6 +3,9 @@ package ca.cgagnier.wlednativeandroid.ui.homeScreen.list
 import ca.cgagnier.wlednativeandroid.model.Device
 import ca.cgagnier.wlednativeandroid.repository.UserPreferencesRepository
 import ca.cgagnier.wlednativeandroid.service.DeviceConnectionManager
+import ca.cgagnier.wlednativeandroid.service.ble.BlePairingResult
+import ca.cgagnier.wlednativeandroid.service.ble.NearbyBleBoard
+import ca.cgagnier.wlednativeandroid.service.ble.NearbyBleBoards
 import ca.cgagnier.wlednativeandroid.service.soundsync.SoundSyncManager
 import ca.cgagnier.wlednativeandroid.service.soundsync.SoundSyncSendMode
 import ca.cgagnier.wlednativeandroid.service.soundsync.SoundSyncState
@@ -20,11 +23,13 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import org.junit.jupiter.api.AfterEach
@@ -40,6 +45,11 @@ class DeviceWebsocketListViewModelTest {
     private val userPreferencesRepository: UserPreferencesRepository = mockk(relaxed = true)
     private val deviceConnectionManager: DeviceConnectionManager = mockk(relaxed = true)
     private val soundSyncManager: SoundSyncManager = mockk(relaxed = true)
+    private val nearbyBoardsFlow = MutableStateFlow<List<NearbyBleBoard>>(emptyList())
+    private val nearbyBleBoards: NearbyBleBoards = mockk {
+        every { sortedBoards } returns nearbyBoardsFlow
+    }
+    private val foundBoard = NearbyBleBoard(bleId = "9C:13:9E:BA:75:02", name = "WLED-BLE", rssi = -65)
 
     private val allDevicesWithStateFlow = MutableStateFlow<List<DeviceWithState>>(emptyList())
     private val isPausedFlow = MutableStateFlow(false)
@@ -81,7 +91,29 @@ class DeviceWebsocketListViewModelTest {
         userPreferencesRepository = userPreferencesRepository,
         deviceConnectionManager = deviceConnectionManager,
         soundSyncManager = soundSyncManager,
+        nearbyBleBoards = nearbyBleBoards,
     )
+
+    @Test
+    fun `nearbyBoards reflects the found boards`() = runTest(testDispatcher) {
+        nearbyBoardsFlow.value = listOf(foundBoard)
+
+        assertEquals(listOf(foundBoard), createViewModel().nearbyBoards.value)
+    }
+
+    @Test
+    fun `pairBoard reports the pairing result`() = runTest(testDispatcher) {
+        coEvery { nearbyBleBoards.pair(foundBoard.bleId) } returns BlePairingResult.NotPaired
+        val viewModel = createViewModel()
+        val results = mutableListOf<BlePairingResult>()
+        backgroundScope.launch { viewModel.pairingResults.toList(results) }
+        runCurrent()
+
+        viewModel.pairBoard(foundBoard)
+        runCurrent()
+
+        assertEquals(listOf<BlePairingResult>(BlePairingResult.NotPaired), results)
+    }
 
     @Test
     fun `allDevicesWithState reflects connection manager flow`() = runTest(testDispatcher) {

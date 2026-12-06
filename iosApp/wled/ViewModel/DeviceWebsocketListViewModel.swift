@@ -129,6 +129,11 @@ final class DeviceWebsocketListViewModel {
     /// BLE scan running alongside the timed discovery (only scans while BLE is enabled and available).
     @ObservationIgnored private var bleScanRound: BleScanRound?
 
+    /// Boards found over Bluetooth that aren't paired yet ("found, not paired"), by name.
+    var nearbyBoards: [NearbyBleBoard] = []
+    /// Outcome of the last ``pairBoard(_:)``, shown in an alert until dismissed.
+    var pairingMessage: String?
+
     // MARK: - Initialization
 
     init(
@@ -170,6 +175,7 @@ final class DeviceWebsocketListViewModel {
             group.addTask { await self.observeAutoDiscovery() }
             group.addTask { await self.observeSoundSyncBetaEnabled() }
             group.addTask { await self.observeBluetoothEnabled() }
+            group.addTask { await self.observeNearbyBoards() }
             group.addTask { await self.observeHolidayThemesEnabled() }
             group.addTask { await self.observeHolidayThemeOverride() }
             group.addTask { await self.observePausedState() }
@@ -182,6 +188,13 @@ final class DeviceWebsocketListViewModel {
         for await devices in connectionManager.allDevicesWithState {
             guard !Task.isCancelled else { break }
             syncDevicesWithState(devices)
+        }
+    }
+
+    private func observeNearbyBoards() async {
+        for await boards in database.nearbyBleBoards.sortedBoards {
+            guard !Task.isCancelled else { break }
+            nearbyBoards = boards
         }
     }
 
@@ -302,6 +315,16 @@ extension DeviceWebsocketListViewModel {
     }
 
     // MARK: - Actions
+
+    /// Pairs a found board (iOS shows its pairing prompt; the board must be in its pairing window).
+    func pairBoard(_ board: NearbyBleBoard) {
+        let nearby = database.nearbyBleBoards
+        let bleId = board.bleId
+        Task {
+            guard let result = try? await nearby.pair(bleId: bleId) else { return }
+            pairingMessage = result.message
+        }
+    }
 
     func refreshOfflineDevices() {
         connectionManager.refreshOfflineDevices()

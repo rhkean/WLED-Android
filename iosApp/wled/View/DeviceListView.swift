@@ -233,27 +233,14 @@ struct DeviceListView: View {
                     }
                 }
 
-                if viewModel.showOfflineDevicesLast {
-                    if !viewModel.onlineDevices.isEmpty {
-                        deviceRows(for: viewModel.onlineDevices)
-                    }
-
-                    // Offline Devices
-                    if !viewModel.offlineDevices.isEmpty {
-                        Section(header: Text("Offline Devices")) {
-                            deviceRows(for: viewModel.offlineDevices)
-                        }
-                    }
-                } else if !viewModel.visibleDevices.isEmpty {
-                    deviceRows(for: viewModel.visibleDevices)
-                }
+                deviceSections
             }
             .listStyle(.plain)
             .holidayFormSurface(grouped: false)
             .refreshable(action: refreshList)
             .animation(.default, value: viewModel.localNetworkDenied)
 
-            if viewModel.visibleDevices.isEmpty && !viewModel.localNetworkDenied {
+            if viewModel.visibleDevices.isEmpty && viewModel.nearbyBoards.isEmpty && !viewModel.localNetworkDenied {
                 EmptyDeviceListView(
                     addDeviceButtonActive: $addDeviceButtonActive,
                     showHiddenDevices: $viewModel.showHiddenDevices,
@@ -266,6 +253,10 @@ struct DeviceListView: View {
         .animation(.default, value: viewModel.onlineDevices)
         .animation(.default, value: viewModel.offlineDevices)
         .animation(.default, value: viewModel.showOfflineDevicesLast)
+        .animation(.default, value: viewModel.nearbyBoards)
+        .alert(viewModel.pairingMessage ?? "", isPresented: isShowingPairingMessage) {
+            Button("OK") {}
+        }
         .animation(.easeInOut, value: viewModel.showHiddenDevices)
         .navigationTitle("Device List")
     }
@@ -566,3 +557,37 @@ struct ConfirmDeleteDeviceDialog: View {
     )
 }
 #endif
+
+// MARK: - Device sections
+
+extension DeviceListView {
+    @ViewBuilder
+    private var deviceSections: some View {
+        // Connected devices, then boards found over Bluetooth, then offline devices
+        if viewModel.showOfflineDevicesLast {
+            if !viewModel.onlineDevices.isEmpty {
+                deviceRows(for: viewModel.onlineDevices)
+            }
+            NearbyBoardsSection(boards: viewModel.nearbyBoards, onPair: viewModel.pairBoard)
+
+            // Offline Devices
+            if !viewModel.offlineDevices.isEmpty {
+                Section(header: Text("Offline Devices")) {
+                    deviceRows(for: viewModel.offlineDevices)
+                }
+            }
+        } else {
+            if !viewModel.visibleDevices.isEmpty {
+                deviceRows(for: viewModel.visibleDevices)
+            }
+            NearbyBoardsSection(boards: viewModel.nearbyBoards, onPair: viewModel.pairBoard)
+        }
+    }
+
+    private var isShowingPairingMessage: Binding<Bool> {
+        Binding(
+            get: { viewModel.pairingMessage != nil },
+            set: { if !$0 { viewModel.pairingMessage = nil } }
+        )
+    }
+}

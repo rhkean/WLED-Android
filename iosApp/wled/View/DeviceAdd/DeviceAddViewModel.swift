@@ -13,7 +13,16 @@ import Shared
 @Observable
 final class DeviceAddViewModel {
 
-    var address: String = ""
+    var address: String = "" {
+        // Typing an address replaces the picked board
+        didSet { if !address.isEmpty { selectedBoard = nil } }
+    }
+    /// Boards found over Bluetooth that aren't paired yet, for the menu.
+    var nearbyBoards: [NearbyBleBoard] = []
+    /// The board picked in the menu: Add pairs it instead of contacting ``address``.
+    var selectedBoard: NearbyBleBoard?
+    /// A Bluetooth scan started by ``startBleScan()`` is running.
+    var isBleScanning = false
     var currentStep: Step = .form()
     private let firstContactService: DeviceFirstContactService
     private let addressValidator: AddressValidator
@@ -30,18 +39,46 @@ final class DeviceAddViewModel {
         self.nearbyBleBoards = nearbyBleBoards
     }
 
-    /// Scans for BLE boards while the add-device screen is shown (only while BLE is enabled and available).
+    func observeNearbyBoards() async {
+        for await boards in nearbyBleBoards.sortedBoards {
+            guard !Task.isCancelled else { break }
+            nearbyBoards = boards
+        }
+    }
+
+    /// Scans for Bluetooth boards for 15 seconds (only while BLE is enabled and available).
     func startBleScan() {
         if bleScan?.isActive == true { return }
-        bleScan = nearbyBleBoards.startContinuousScan()
+        let scan = nearbyBleBoards.startScanRound(seconds: NearbyBleBoards.companion.ADD_DEVICE_SCAN_SECONDS)
+        bleScan = scan
+        isBleScanning = true
+        Task {
+            try? await scan.join()
+            if bleScan === scan { isBleScanning = false }
+        }
     }
 
     func stopBleScan() {
         bleScan?.stop()
         bleScan = nil
+        isBleScanning = false
+    }
+
+    func selectBoard(_ board: NearbyBleBoard) {
+        address = ""
+        selectedBoard = board
+    }
+
+    /// What the "Adding" step shows: the picked board's name, or the address.
+    var addingLabel: String {
+        selectedBoard?.displayName ?? address
     }
 
     func submitCreateDevice() {
+        if let board = selectedBoard {
+            Task { await pair(board) }
+            return
+        }
         guard let valid = addressValidator.validate(rawAddress: address) as? AddressValidationResult.Valid else {
             currentStep = .form(errorMessage: Error.enterValidAddress)
             return
@@ -49,6 +86,18 @@ final class DeviceAddViewModel {
         let sanitizedAddress = valid.sanitizedAddress
         Task {
             await findDevice(sanitizedAddress: sanitizedAddress)
+        }
+    }
+
+    private func pair(_ board: NearbyBleBoard) async {
+        currentStep = .adding
+        let result = try? await nearbyBleBoards.pair(bleId: board.bleId)
+        // The board leaves the found list whatever the result
+        selectedBoard = nil
+        if let paired = result as? BlePairingResult.Paired {
+            currentStep = .success(device: paired.device)
+        } else {
+            currentStep = .form(errorMessage: result?.message ?? Error.cantConnect)
         }
     }
 
