@@ -13,6 +13,7 @@ struct DeviceInfoTwoRows: View {
     var showWebsocketStatus: Bool = true
     @Environment(\.activeSoundSyncTargets) private var activeSoundSyncTargets
     @ScaledMetric(relativeTo: .subheadline) private var soundSyncIconSize: CGFloat = 15
+    @ScaledMetric(relativeTo: .subheadline) private var bleIconSize: CGFloat = 15
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -34,20 +35,24 @@ struct DeviceInfoTwoRows: View {
                     .lineLimit(1)
                     .fixedSize()
                     .lineSpacing(0)
-                let signalRssi = device.stateInfo?.info.wifi.rssi
-                let signalLevel = WifiSignalLevel.companion.fromRssi(
-                    rssi: signalRssi,
-                    isOnline: device.isOnline,
-                    defaultWhenNull: .offline
-                )
-                Label {
-                    Text(
-                        device.isOnline ? "Signal Strength: \(signalRssi?.intValue ?? 0)" : "Offline"
+                if device.link.transport == .ble {
+                    bleSignalLabel
+                } else {
+                    let signalRssi = device.stateInfo?.info.wifi.rssi
+                    let signalLevel = WifiSignalLevel.companion.fromRssi(
+                        rssi: signalRssi,
+                        isOnline: device.isOnline,
+                        defaultWhenNull: .offline
                     )
-                } icon: {
-                    getSignalIcon(signalLevel: signalLevel)
+                    Label {
+                        Text(
+                            device.isOnline ? "Signal Strength: \(signalRssi?.intValue ?? 0)" : "Offline"
+                        )
+                    } icon: {
+                        getSignalIcon(signalLevel: signalLevel)
+                    }
+                    .labelStyle(.iconOnly)
                 }
-                .labelStyle(.iconOnly)
                 if activeSoundSyncTargets.isDeviceReceiving(device) {
                     Label {
                         Text("Sound Sync Active")
@@ -69,7 +74,13 @@ struct DeviceInfoTwoRows: View {
                     }
                     .labelStyle(.iconOnly)
                 }
-                if !device.isOnline {
+                if !device.isOnline && device.link.needsRePairing {
+                    // The board refused BLE: it has to be paired again (in its pairing window)
+                    Text("(Needs re-pairing)")
+                        .lineLimit(1)
+                        .foregroundStyle(.red)
+                        .minimumScaleFactor(0.6)
+                } else if !device.isOnline {
                     OfflineSinceText(device: device)
                         .lineLimit(1)
                         .allowsTightening(true)
@@ -94,6 +105,21 @@ struct DeviceInfoTwoRows: View {
 
         }
         .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    /// The Bluetooth signal, shown in place of the Wi-Fi one while the device is reached over BLE.
+    private var bleSignalLabel: some View {
+        let rssi = device.link.bleRssi
+        return Label {
+            Text("Bluetooth signal: \(rssi?.intValue ?? 0) dBm")
+        } icon: {
+            Image(BleSignalLevel.companion.fromRssi(rssi: rssi).imageName)
+                .renderingMode(.template)
+                .resizable()
+                .scaledToFit()
+                .frame(width: bleIconSize, height: bleIconSize)
+        }
+        .labelStyle(.iconOnly)
     }
 
     func getUpdateIconName() -> String {

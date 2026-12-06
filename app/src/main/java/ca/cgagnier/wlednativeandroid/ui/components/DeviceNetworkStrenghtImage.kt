@@ -17,7 +17,9 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import ca.cgagnier.wlednativeandroid.R
+import ca.cgagnier.wlednativeandroid.model.BleSignalLevel
 import ca.cgagnier.wlednativeandroid.model.WifiSignalLevel
+import ca.cgagnier.wlednativeandroid.service.websocket.DeviceTransport
 import ca.cgagnier.wlednativeandroid.service.websocket.DeviceWithState
 
 @DrawableRes
@@ -29,8 +31,13 @@ internal fun WifiSignalLevel.toIconRes(): Int = when (this) {
     WifiSignalLevel.NONE -> R.drawable.twotone_signal_wifi_0_bar_24
 }
 
+/** The Wi-Fi signal, or the Bluetooth signal while the device is reached over BLE. */
 @Composable
 fun deviceNetworkStrengthImage(device: DeviceWithState, modifier: Modifier = Modifier) {
+    if (device.link.transport == DeviceTransport.BLE) {
+        BleLinkStrengthImage(device.link.bleRssi, modifier)
+        return
+    }
     val stateInfo = device.stateInfo
     val rssi = stateInfo?.info?.wifi?.rssi ?: -101
     val signalLevel = WifiSignalLevel.fromRssi(
@@ -59,6 +66,29 @@ fun deviceNetworkStrengthImage(device: DeviceWithState, modifier: Modifier = Mod
     ) {
         Icon(
             painter = painterResource(signalLevel.toIconRes()),
+            contentDescription = stringResource(R.string.network_status),
+            modifier = Modifier
+                .padding(start = 4.dp)
+                .size(16.dp)
+                .offset(y = (-2).dp),
+        )
+    }
+}
+
+@Composable
+private fun BleLinkStrengthImage(rssi: Int?, modifier: Modifier = Modifier) {
+    TooltipBox(
+        positionProvider = rememberTooltipPositionProvider(TooltipAnchorPosition.Above),
+        tooltip = {
+            PlainTooltip {
+                Text(stringResource(R.string.ble_signal_strength, rssi ?: 0))
+            }
+        },
+        state = rememberTooltipState(),
+        modifier = modifier,
+    ) {
+        Icon(
+            painter = painterResource(BleSignalLevel.fromRssi(rssi).toIconRes()),
             contentDescription = stringResource(R.string.network_status),
             modifier = Modifier
                 .padding(start = 4.dp)

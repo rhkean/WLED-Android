@@ -176,7 +176,20 @@ private fun FlexBoxScope.DeviceStatusBadges(
                 .size(20.dp),
         )
     }
-    if (showLiveStatus && !device.isOnline) {
+    if (showLiveStatus && !device.isOnline && device.link.needsRePairing) {
+        // The board refused BLE: it has to be paired again (in its pairing window)
+        Text(
+            "(${stringResource(R.string.ble_needs_repairing)})",
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.error,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier
+                .flex { shrink(1f) }
+                .allowShrinkBelowMinIntrinsic()
+                .padding(start = 4.dp),
+        )
+    } else if (showLiveStatus && !device.isOnline) {
         OfflineSinceText(
             device.device,
             currentTime = currentTime,

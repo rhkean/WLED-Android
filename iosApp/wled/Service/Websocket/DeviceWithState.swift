@@ -23,6 +23,8 @@ final class DeviceWithState: Identifiable {
     var stateInfo: DeviceStateInfo?
     var websocketStatus: WebsocketStatus = .disconnected
     var availableUpdateVersion: String?
+    /// How the device is reached: Wi-Fi or BLE (with its signal), and whether it needs re-pairing.
+    var link = ConnectionLink(transport: .wifi, bleRssi: nil, needsRePairing: false)
 
     nonisolated let id: String
 

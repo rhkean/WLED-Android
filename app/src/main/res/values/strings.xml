@@ -65,6 +65,7 @@
     <string name="ble_scan">Scan for Bluetooth boards</string>
     <string name="ble_nearby_boards">Nearby Bluetooth boards</string>
     <string name="ble_no_boards_found">No boards found yet</string>
+    <string name="ble_needs_repairing">Needs re-pairing</string>
     <string name="show_hidden_devices">Show Hidden Devices</string>
     <string name="hide_hidden_devices">Hide Hidden Devices</string>
     <string name="show_offline_devices_last">Show Offline Devices Last</string>
