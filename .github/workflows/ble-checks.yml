@@ -15,8 +15,8 @@ on:
 env:
   TARGET_REF: feature/ble-transport
   # Re-record reference images that no longer match (and upload them as artifacts)
-  RECORD_ANDROID_SCREENSHOTS: 'false'
-  RECORD_IOS_SNAPSHOTS: 'false'
+  RECORD_ANDROID_SCREENSHOTS: 'true'
+  RECORD_IOS_SNAPSHOTS: 'true'
 
 permissions:
   contents: read
