@@ -9,12 +9,7 @@ import ca.cgagnier.wlednativeandroid.model.wledapi.Info
 import ca.cgagnier.wlednativeandroid.model.wledapi.Leds
 import ca.cgagnier.wlednativeandroid.model.wledapi.State
 import ca.cgagnier.wlednativeandroid.model.wledapi.Wifi
-import ca.cgagnier.wlednativeandroid.repository.DeviceStore
 import ca.cgagnier.wlednativeandroid.repository.RepositoryDao
-import ca.cgagnier.wlednativeandroid.service.update.RepositoryIdResolver
-import ca.cgagnier.wlednativeandroid.service.update.UpdateTagResolver
-import ca.cgagnier.wlednativeandroid.service.websocket.DeviceConnection
-import ca.cgagnier.wlednativeandroid.service.websocket.DeviceConnectionFactory
 import ca.cgagnier.wlednativeandroid.service.websocket.WebsocketStatus
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
@@ -22,14 +17,7 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.MutableSharedFlow
-import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.SharedFlow
-import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asSharedFlow
-import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.emptyFlow
-import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
@@ -46,124 +34,6 @@ import kotlin.test.assertTrue
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class DeviceConnectionManagerTest {
-
-    private class FakeDeviceStore : DeviceStore {
-        val allDevicesFlow = MutableStateFlow<List<Device>>(emptyList())
-        override val allDevices: Flow<List<Device>> = allDevicesFlow
-
-        val updatedOriginalNames = mutableMapOf<String, String>()
-        val updatedBranches = mutableMapOf<String, Branch>()
-        val updatedSkipUpdateTags = mutableMapOf<String, String>()
-        val updatedRepositoryIds = mutableMapOf<String, Long>()
-        val updatedLastSeens = mutableMapOf<String, Long>()
-        val deletedDevices = mutableListOf<Device>()
-
-        override suspend fun updateOriginalName(macAddress: String, originalName: String) {
-            updatedOriginalNames[macAddress] = originalName
-        }
-
-        override suspend fun updateBranch(macAddress: String, branch: Branch) {
-            updatedBranches[macAddress] = branch
-        }
-
-        override suspend fun updateSkipUpdateTag(macAddress: String, skipUpdateTag: String) {
-            updatedSkipUpdateTags[macAddress] = skipUpdateTag
-        }
-
-        override suspend fun updateRepositoryId(macAddress: String, repositoryId: Long) {
-            updatedRepositoryIds[macAddress] = repositoryId
-        }
-
-        override suspend fun updateLastSeen(macAddress: String, lastSeen: Long) {
-            updatedLastSeens[macAddress] = lastSeen
-        }
-
-        override suspend fun delete(device: Device) {
-            deletedDevices.add(device)
-            allDevicesFlow.update { list -> list.filterNot { it.macAddress == device.macAddress } }
-        }
-    }
-
-    private class FakeDeviceConnection(val address: String) : DeviceConnection {
-        private val _status = MutableStateFlow(WebsocketStatus.DISCONNECTED)
-        override val status: StateFlow<WebsocketStatus> = _status.asStateFlow()
-
-        private val _incomingStateInfo = MutableSharedFlow<DeviceStateInfo>(replay = 1, extraBufferCapacity = 16)
-        override val incomingStateInfo: SharedFlow<DeviceStateInfo> = _incomingStateInfo.asSharedFlow()
-
-        var connectCallCount = 0
-        var pauseCallCount = 0
-        var resumeCallCount = 0
-        var destroyCallCount = 0
-        var sendStateResult = true
-        var sendStateDeferred: CompletableDeferred<Boolean>? = null
-        var onConnect: (() -> Unit)? = null
-        val sentStates = mutableListOf<State>()
-
-        override fun connect() {
-            connectCallCount++
-            _status.value = WebsocketStatus.CONNECTED
-            onConnect?.invoke()
-        }
-
-        override fun pause() {
-            pauseCallCount++
-            _status.value = WebsocketStatus.DISCONNECTED
-        }
-
-        override fun resume() {
-            resumeCallCount++
-            _status.value = WebsocketStatus.CONNECTED
-        }
-
-        override fun destroy() {
-            destroyCallCount++
-            _status.value = WebsocketStatus.DISCONNECTED
-        }
-
-        override suspend fun sendState(state: State): Boolean {
-            sentStates.add(state)
-            return sendStateDeferred?.await() ?: sendStateResult
-        }
-
-        fun emitStateInfo(stateInfo: DeviceStateInfo) {
-            _incomingStateInfo.tryEmit(stateInfo)
-        }
-    }
-
-    private class FakeDeviceConnectionFactory : DeviceConnectionFactory {
-        val createdConnections = mutableMapOf<String, FakeDeviceConnection>()
-        var onConnectionCreated: ((FakeDeviceConnection) -> Unit)? = null
-
-        override fun createConnection(address: String, scope: CoroutineScope): DeviceConnection {
-            val connection = FakeDeviceConnection(address)
-            onConnectionCreated?.invoke(connection)
-            createdConnections[address] = connection
-            return connection
-        }
-    }
-
-    private class FakeUpdateTagResolver : UpdateTagResolver {
-        var tagToReturn: String? = null
-        var failureToThrow: Exception? = null
-        var callCount = 0
-
-        override suspend fun checkForUpdate(device: Device, stateInfo: DeviceStateInfo?): String? {
-            callCount++
-            failureToThrow?.let { throw it }
-            return tagToReturn
-        }
-    }
-
-    private class FakeRepositoryIdResolver : RepositoryIdResolver {
-        var idToReturn: Long = 1L
-        var callCount = 0
-
-        override suspend fun getOrCreateRepositoryId(ownerAndRepo: String): Long {
-            callCount++
-            return idToReturn
-        }
-    }
 
     private val store = FakeDeviceStore()
     private val factory = FakeDeviceConnectionFactory()

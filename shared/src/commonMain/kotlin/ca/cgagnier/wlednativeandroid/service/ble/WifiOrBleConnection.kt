@@ -5,6 +5,7 @@ import ca.cgagnier.wlednativeandroid.model.wledapi.Info
 import ca.cgagnier.wlednativeandroid.model.wledapi.State
 import ca.cgagnier.wlednativeandroid.service.websocket.ConnectionLink
 import ca.cgagnier.wlednativeandroid.service.websocket.DeviceConnection
+import ca.cgagnier.wlednativeandroid.service.websocket.DeviceConnectionFactory
 import ca.cgagnier.wlednativeandroid.service.websocket.DeviceTransport
 import ca.cgagnier.wlednativeandroid.service.websocket.WebsocketStatus
 import ca.cgagnier.wlednativeandroid.shared.SynchronizedObject
@@ -37,6 +38,29 @@ import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
 
 private val logger = Logger.withTag("WifiOrBleConnection")
+
+/**
+ * Makes [WifiOrBleConnection]s for devices paired over BLE; other devices get a plain Wi-Fi connection.
+ *
+ * @param wifi Makes the Wi-Fi (WebSocket) connections.
+ */
+class WifiOrBleConnectionFactory(
+    private val wifi: DeviceConnectionFactory,
+    private val ble: BleConnectionFactory,
+    private val json: Json,
+    private val config: WifiOrBleConfig = WifiOrBleConfig(),
+) : DeviceConnectionFactory {
+    override fun createConnection(address: String, bleId: String?, scope: CoroutineScope): DeviceConnection {
+        if (bleId.isNullOrEmpty()) return wifi.createConnection(address, null, scope)
+        return WifiOrBleConnection(
+            wifi = address.takeIf { it.isNotEmpty() }?.let { wifi.createConnection(it, null, scope) },
+            ble = ble.create(bleId, scope),
+            json = json,
+            scope = scope,
+            config = config,
+        )
+    }
+}
 
 /**
  * @property wifiAttemptsBeforeBle Failed Wi-Fi attempts in a row before falling back to BLE.
@@ -218,9 +242,10 @@ class WifiOrBleConnection(
             return@coroutineScope
         }
         info.value = stateInfo.info
-        _incomingStateInfo.emit(stateInfo)
+        // Before the state: whoever receives it can tell it came over BLE
         _link.value = ConnectionLink(transport = DeviceTransport.BLE, bleRssi = connection.rssi())
         bleStatus.value = WebsocketStatus.CONNECTED
+        _incomingStateInfo.emit(stateInfo)
         val signal = launch {
             while (true) {
                 delay(config.rssiInterval)

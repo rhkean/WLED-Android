@@ -1,0 +1,127 @@
+package ca.cgagnier.wlednativeandroid.service
+
+import ca.cgagnier.wlednativeandroid.model.Device
+import ca.cgagnier.wlednativeandroid.model.wledapi.DeviceStateInfo
+import ca.cgagnier.wlednativeandroid.service.websocket.ConnectionLink
+import ca.cgagnier.wlednativeandroid.service.websocket.DeviceTransport
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.job
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.runTest
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertNull
+
+/** How [DeviceConnectionManager] handles devices paired over BLE. */
+@OptIn(ExperimentalCoroutinesApi::class)
+class DeviceConnectionManagerBleTest {
+
+    private val store = FakeDeviceStore()
+    private val factory = FakeDeviceConnectionFactory()
+
+    private fun TestScope.createManager(): DeviceConnectionManager {
+        val testDispatcher = StandardTestDispatcher(testScheduler)
+        val scope = CoroutineScope(testDispatcher + SupervisorJob())
+        coroutineContext.job.invokeOnCompletion { scope.cancel() }
+        return DeviceConnectionManager(
+            store = store,
+            connectionFactory = factory,
+            connectivity = FakeNetworkConnectivityManager(isConnected = true),
+            updateTagResolver = FakeUpdateTagResolver(),
+            repositoryIdResolver = FakeRepositoryIdResolver(),
+            coroutineScope = scope,
+            backgroundDispatcher = testDispatcher,
+            ioDispatcher = testDispatcher,
+        )
+    }
+
+    private fun TestScope.managing(device: Device): DeviceConnectionManager = createManager().also {
+        store.allDevicesFlow.value = listOf(device)
+        advanceUntilIdle()
+    }
+
+    private fun stateInfoReporting(ip: String): DeviceStateInfo = DeviceStateInfo.createMock(version = "0.15.0").let {
+        it.copy(info = it.info.copy(ipAddress = ip))
+    }
+
+    /** A device reached over BLE reports [ip]; returns what was saved as its address, if anything. */
+    private fun TestScope.addressSavedAfterBleReports(ip: String, address: String = ""): String? {
+        managing(Device(macAddress = MAC, address = address, bleId = BLE_ID))
+        val connection = factory.createdConnections.getValue(address)
+        connection.link.value = ConnectionLink(transport = DeviceTransport.BLE, bleRssi = -60)
+        connection.emitStateInfo(stateInfoReporting(ip))
+        advanceUntilIdle()
+        return store.updatedAddresses[MAC]
+    }
+
+    @Test
+    fun theFactoryGetsTheBleId() = runTest {
+        managing(Device(macAddress = MAC, address = ADDRESS, bleId = BLE_ID))
+
+        assertEquals(listOf<String?>(BLE_ID), factory.requestedBleIds)
+    }
+
+    @Test
+    fun aBleIdChangeRecreatesTheConnection() = runTest {
+        managing(Device(macAddress = MAC, address = ADDRESS))
+        val oldConnection = factory.createdConnections.getValue(ADDRESS)
+
+        store.allDevicesFlow.value = listOf(Device(macAddress = MAC, address = ADDRESS, bleId = BLE_ID))
+        advanceUntilIdle()
+
+        assertEquals(1, oldConnection.destroyCallCount)
+    }
+
+    @Test
+    fun theConnectionLinkIsShownOnTheDevice() = runTest {
+        val manager = managing(Device(macAddress = MAC, address = ADDRESS, bleId = BLE_ID))
+        val link = ConnectionLink(transport = DeviceTransport.BLE, bleRssi = -70)
+
+        factory.createdConnections.getValue(ADDRESS).link.value = link
+        advanceUntilIdle()
+
+        assertEquals(link, manager.allDevicesWithState.value.single().link)
+    }
+
+    @Test
+    fun anIpReportedOverBleIsSavedForADeviceWithoutAddress() = runTest {
+        assertEquals("192.168.1.77", addressSavedAfterBleReports("192.168.1.77"))
+    }
+
+    @Test
+    fun anIpReportedOverBleReplacesAnOldIp() = runTest {
+        assertEquals("192.168.1.77", addressSavedAfterBleReports("192.168.1.77", address = "192.168.1.20"))
+    }
+
+    @Test
+    fun anIpReportedOverBleKeepsAHostName() = runTest {
+        assertNull(addressSavedAfterBleReports("192.168.1.77", address = "porch.local"))
+    }
+
+    @Test
+    fun anEmptyIpReportedOverBleIsNotSaved() = runTest {
+        // What the board reports while it isn't connected to Wi-Fi
+        assertNull(addressSavedAfterBleReports(""))
+    }
+
+    @Test
+    fun anIpReportedOverWifiIsNotSaved() = runTest {
+        managing(Device(macAddress = MAC, address = "203.0.113.9", bleId = BLE_ID))
+
+        factory.createdConnections.getValue("203.0.113.9").emitStateInfo(stateInfoReporting("192.168.1.77"))
+        advanceUntilIdle()
+
+        assertNull(store.updatedAddresses[MAC])
+    }
+
+    private companion object {
+        const val MAC = "AABBCCDDEEFF"
+        const val ADDRESS = "192.168.1.50"
+        const val BLE_ID = "9C:13:9E:BA:75:02"
+    }
+}

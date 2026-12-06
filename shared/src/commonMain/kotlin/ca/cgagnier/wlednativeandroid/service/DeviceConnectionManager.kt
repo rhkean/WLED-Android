@@ -12,11 +12,13 @@ import ca.cgagnier.wlednativeandroid.service.update.UpdateTagResolver
 import ca.cgagnier.wlednativeandroid.service.update.explicitRepository
 import ca.cgagnier.wlednativeandroid.service.websocket.DeviceConnection
 import ca.cgagnier.wlednativeandroid.service.websocket.DeviceConnectionFactory
+import ca.cgagnier.wlednativeandroid.service.websocket.DeviceTransport
 import ca.cgagnier.wlednativeandroid.service.websocket.DeviceWithState
 import ca.cgagnier.wlednativeandroid.service.websocket.WebsocketStatus
 import ca.cgagnier.wlednativeandroid.shared.SynchronizedObject
 import ca.cgagnier.wlednativeandroid.shared.currentTimeMillis
 import ca.cgagnier.wlednativeandroid.shared.synchronized
+import ca.cgagnier.wlednativeandroid.util.isIpAddress
 import co.touchlab.kermit.Logger
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
@@ -83,6 +85,7 @@ class DeviceConnectionManager(
 
     private class DeviceSession(
         var address: String,
+        var bleId: String?,
         var connection: DeviceConnection,
         var connectionJob: Job? = null,
         var updateCheckJob: Job? = null,
@@ -149,18 +152,20 @@ class DeviceConnectionManager(
         synchronized(lock) {
             for ((mac, device) in newDeviceMap) {
                 val existing = sessions[mac]
-                if (existing == null || existing.address != device.address) {
-                    val newConn = connectionFactory.createConnection(device.address, managerScope)
+                if (existing == null || existing.address != device.address || existing.bleId != device.bleId) {
+                    val newConn = connectionFactory.createConnection(device.address, device.bleId, managerScope)
                     if (existing != null) {
-                        logger.d { "Address changed for $mac to ${device.address}; reconnecting" }
+                        logger.d { "Address or BLE id changed for $mac to ${device.address}; reconnecting" }
                         existing.connectionJob?.cancel()
                         existing.connectionJob = null
                         toDestroy.add(existing.connection)
                         existing.address = device.address
+                        existing.bleId = device.bleId
                         existing.connection = newConn
                     } else {
                         sessions[mac] = DeviceSession(
                             address = device.address,
+                            bleId = device.bleId,
                             connection = newConn,
                             lastSeenPersisted = device.lastSeen,
                         )
@@ -280,6 +285,13 @@ class DeviceConnectionManager(
                 }
             }
             launch {
+                connection.link.collect { link ->
+                    if (synchronized(lock) { sessions[mac]?.connection === connection }) {
+                        updateDevice(mac) { it.copy(link = link) }
+                    }
+                }
+            }
+            launch {
                 connection.incomingStateInfo.collect { stateInfo ->
                     runCatchingNonCancellation({ "Error processing frame for $mac" }) {
                         onIncomingStateInfo(mac, connection, stateInfo)
@@ -333,6 +345,9 @@ class DeviceConnectionManager(
         }
         val repoId = resolvedRepoId ?: currentDevice.repositoryId
         persistMetadataChanges(mac, currentDevice, name, branch, repoId)
+        if (connection.link.value.transport == DeviceTransport.BLE) {
+            learnAddress(mac, currentDevice.address, stateInfo.info.ipAddress)
+        }
 
         // 2. Throttled lastSeen persistence
         persistThrottledLastSeen(mac, now)
@@ -384,6 +399,21 @@ class DeviceConnectionManager(
             runCatchingNonCancellation({ "Failed to update repositoryId for $mac" }) {
                 store.updateRepositoryId(mac, repoId)
             }
+        }
+    }
+
+    /**
+     * Saves the IP a board reports over BLE when the device has no address yet, or an IP that changed (so Wi-Fi is
+     * tried at the right address). Host names and URLs set by the user are kept. Over Wi-Fi, the reported IP isn't
+     * used: the device may be reached through another address (e.g. a forwarded port).
+     */
+    private suspend fun learnAddress(mac: String, address: String, reportedIp: String?) {
+        // The board reports "" while it isn't connected to Wi-Fi
+        val ip = reportedIp?.takeIf { it.isIpAddress() } ?: return
+        if (ip == address || (address.isNotEmpty() && !address.isIpAddress())) return
+        logger.i { "Board $mac reported its IP over BLE: $ip" }
+        runCatchingNonCancellation({ "Failed to update address for $mac" }) {
+            store.updateAddress(mac, ip)
         }
     }
 

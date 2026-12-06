@@ -49,17 +49,22 @@ private val NO_FAILED_ATTEMPTS: StateFlow<Int> = MutableStateFlow(0)
 private val WIFI_LINK: StateFlow<ConnectionLink> = MutableStateFlow(ConnectionLink())
 
 /**
- * Factory for creating [DeviceConnection] instances for given network addresses.
+ * Factory for creating [DeviceConnection] instances for given devices.
  */
 fun interface DeviceConnectionFactory {
-    fun createConnection(address: String, scope: CoroutineScope): DeviceConnection
+    /**
+     * @param address The device's network address ("" when not known yet).
+     * @param bleId The device's BLE id, when it was paired over BLE.
+     */
+    fun createConnection(address: String, bleId: String?, scope: CoroutineScope): DeviceConnection
 }
 
 /**
  * No-op [DeviceConnectionFactory] for unit tests and UI previews that should not perform network I/O.
  */
 object NoOpDeviceConnectionFactory : DeviceConnectionFactory {
-    override fun createConnection(address: String, scope: CoroutineScope): DeviceConnection = NoOpDeviceConnection()
+    override fun createConnection(address: String, bleId: String?, scope: CoroutineScope): DeviceConnection =
+        NoOpDeviceConnection()
 }
 
 private class NoOpDeviceConnection : DeviceConnection {

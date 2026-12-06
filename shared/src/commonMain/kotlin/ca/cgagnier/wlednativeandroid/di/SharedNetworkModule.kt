@@ -13,6 +13,7 @@ import ca.cgagnier.wlednativeandroid.service.ble.GatedBleConnectionFactory
 import ca.cgagnier.wlednativeandroid.service.ble.GatedBleScanner
 import ca.cgagnier.wlednativeandroid.service.ble.KableBleConnectionFactory
 import ca.cgagnier.wlednativeandroid.service.ble.KableBleScanner
+import ca.cgagnier.wlednativeandroid.service.ble.WifiOrBleConnectionFactory
 import ca.cgagnier.wlednativeandroid.service.websocket.DeviceConnectionFactory
 import ca.cgagnier.wlednativeandroid.service.websocket.WebsocketClientFactory
 import kotlinx.serialization.json.Json
@@ -25,7 +26,10 @@ internal val sharedNetworkModule: Module
         single<Json> { defaultJson }
         singleOf(::DeviceApiFactory)
         single { WebsocketClientFactory(get(), get(), get(IO_DISPATCHER)) }
-        single<DeviceConnectionFactory> { get<WebsocketClientFactory>() }
+        // Wi-Fi first; devices paired over BLE fall back to it when Wi-Fi can't reach them
+        single<DeviceConnectionFactory> {
+            WifiOrBleConnectionFactory(get<WebsocketClientFactory>(), get<BleConnectionFactory>(), get())
+        }
         single<GithubApiEndpoints> { KtorGithubApiEndpoints(get(), ioDispatcher = get(IO_DISPATCHER)) }
         singleOf(::GithubApi)
         // Nothing touches Bluetooth until a scan is collected or a connection is opened, and both only

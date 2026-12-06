@@ -15,13 +15,23 @@ import ca.cgagnier.wlednativeandroid.model.wledapi.DeviceStateInfo
  * @property stateInfo The real-time device state and device information, or null if not yet received.
  * @property websocketStatus The current connection status of the device's WebSocket.
  * @property updateVersionTag The newer release tag available for this device, or null if up to date.
+ * @property link How the device is reached (Wi-Fi or BLE, BLE signal, re-pairing needed).
  */
 data class DeviceWithState(
     val device: Device,
     val stateInfo: DeviceStateInfo? = null,
     val websocketStatus: WebsocketStatus = WebsocketStatus.DISCONNECTED,
     val updateVersionTag: String? = null,
+    val link: ConnectionLink = ConnectionLink(),
 ) {
+    /** For Swift, which doesn't get Kotlin's default arguments: a device reached over Wi-Fi. */
+    constructor(
+        device: Device,
+        stateInfo: DeviceStateInfo?,
+        websocketStatus: WebsocketStatus,
+        updateVersionTag: String?,
+    ) : this(device, stateInfo, websocketStatus, updateVersionTag, ConnectionLink())
+
     val isOnline: Boolean
         get() = websocketStatus == WebsocketStatus.CONNECTED
 

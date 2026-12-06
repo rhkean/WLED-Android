@@ -20,6 +20,8 @@ import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertIs
+import kotlin.test.assertSame
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.seconds
 
@@ -66,6 +68,33 @@ class WifiOrBleConnectionTest {
     private fun TestScope.connectedOverBle(): WifiOrBleConnection = connection().also {
         wifi.failedConnectAttempts.value = 2
         runCurrent()
+    }
+
+    private val madeWifi = mutableListOf<String>()
+    private fun factory() = WifiOrBleConnectionFactory(
+        wifi = { address, _, _ ->
+            madeWifi += address
+            wifi
+        },
+        ble = { _, _ -> ble },
+        json = defaultJson,
+    )
+
+    @Test
+    fun withoutABleIdTheFactoryMakesTheWifiConnection() = runTest {
+        assertSame(wifi, factory().createConnection("192.168.1.50", null, backgroundScope))
+    }
+
+    @Test
+    fun withABleIdTheFactoryMakesAWifiOrBleConnection() = runTest {
+        assertIs<WifiOrBleConnection>(factory().createConnection("192.168.1.50", BLE_ID, backgroundScope))
+    }
+
+    @Test
+    fun withoutAnAddressTheFactoryMakesNoWifiConnection() = runTest {
+        factory().createConnection("", BLE_ID, backgroundScope)
+
+        assertEquals(emptyList(), madeWifi)
     }
 
     @Test
@@ -271,5 +300,9 @@ class WifiOrBleConnectionTest {
         runCurrent()
 
         assertEquals(listOf(stateInfo), received)
+    }
+
+    private companion object {
+        const val BLE_ID = "9C:13:9E:BA:75:02"
     }
 }

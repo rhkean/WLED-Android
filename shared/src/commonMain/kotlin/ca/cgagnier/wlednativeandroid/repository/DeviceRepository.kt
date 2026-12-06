@@ -21,7 +21,8 @@ class DeviceRepository(private val deviceDao: DeviceDao) : DeviceStore {
         deviceDao.insert(device)
     }
 
-    suspend fun updateAddress(macAddress: String, address: String) = deviceDao.updateAddress(macAddress, address)
+    override suspend fun updateAddress(macAddress: String, address: String) =
+        deviceDao.updateAddress(macAddress, address)
 
     override suspend fun updateOriginalName(macAddress: String, originalName: String) =
         deviceDao.updateOriginalName(macAddress, originalName)
