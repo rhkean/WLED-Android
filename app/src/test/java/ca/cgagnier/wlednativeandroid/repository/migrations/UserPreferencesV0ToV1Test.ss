@@ -21,6 +21,7 @@
   "soundSyncTargetMacs": [],
   "soundSyncBetaEnabled": false,
   "holidayThemesEnabled": true,
-  "holidayThemeOverride": null
+  "holidayThemeOverride": null,
+  "bluetoothEnabled": false
 }
 ╔═ [end of file] ═╗

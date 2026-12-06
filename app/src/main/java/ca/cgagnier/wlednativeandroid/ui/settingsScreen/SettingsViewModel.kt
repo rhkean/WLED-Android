@@ -40,6 +40,8 @@ class SettingsViewModel(
         state.copy(isHolidayThemesEnabled = enabled)
     }.combine(preferencesRepository.holidayThemeOverride) { state, override ->
         state.copy(holidayThemeOverride = override)
+    }.combine(preferencesRepository.bluetoothEnabled) { state, enabled ->
+        state.copy(isBluetoothEnabled = enabled)
     }.stateIn(viewModelScope, WhileSubscribed(STATE_FLOW_TIMEOUT_MS), SettingsState())
 
     fun setAutoDiscover(enabled: Boolean) = viewModelScope.launch(ioDispatcher) {
@@ -50,6 +52,9 @@ class SettingsViewModel(
     }
     fun setShowHiddenDevices(enabled: Boolean) = viewModelScope.launch(ioDispatcher) {
         preferencesRepository.updateShowHiddenDevices(enabled)
+    }
+    fun setBluetoothEnabled(enabled: Boolean) = viewModelScope.launch(ioDispatcher) {
+        preferencesRepository.updateBluetoothEnabled(enabled)
     }
     fun setTheme(theme: ThemeSettings) = viewModelScope.launch(ioDispatcher) {
         preferencesRepository.updateThemeMode(theme)
@@ -79,4 +84,5 @@ data class SettingsState(
     val isHolidayThemesEnabled: Boolean = true,
     val holidayThemeOverride: HolidayTheme? = null,
     val isSoundSyncBetaEnabled: Boolean = false,
+    val isBluetoothEnabled: Boolean = false,
 )

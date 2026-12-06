@@ -21,7 +21,8 @@
   "soundSyncTargetMacs": [],
   "soundSyncBetaEnabled": false,
   "holidayThemesEnabled": true,
-  "holidayThemeOverride": null
+  "holidayThemeOverride": null,
+  "bluetoothEnabled": false
 }
 ╔═ readFrom_partialJson_usesDefaultValuesForMissingFields ═╗
 {
@@ -46,7 +47,8 @@
   "soundSyncTargetMacs": [],
   "soundSyncBetaEnabled": false,
   "holidayThemesEnabled": true,
-  "holidayThemeOverride": null
+  "holidayThemeOverride": null,
+  "bluetoothEnabled": false
 }
 ╔═ readFrom_unknownKeys_ignoresThemGracefully ═╗
 {
@@ -71,7 +73,8 @@
   "soundSyncTargetMacs": [],
   "soundSyncBetaEnabled": false,
   "holidayThemesEnabled": true,
-  "holidayThemeOverride": null
+  "holidayThemeOverride": null,
+  "bluetoothEnabled": false
 }
 ╔═ roundTrip_serializesAndDeserializesCorrectly ═╗
 {
@@ -96,6 +99,7 @@
   "soundSyncTargetMacs": [],
   "soundSyncBetaEnabled": false,
   "holidayThemesEnabled": false,
-  "holidayThemeOverride": "WinterHolidays"
+  "holidayThemeOverride": "WinterHolidays",
+  "bluetoothEnabled": false
 }
 ╔═ [end of file] ═╗

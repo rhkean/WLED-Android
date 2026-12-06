@@ -78,6 +78,15 @@ final class DeviceWebsocketListViewModel {
         }
     }
 
+    /// Whether BLE is enabled. The Settings screen only turns it on once Bluetooth access is granted.
+    var bluetoothEnabled: Bool = false {
+        didSet {
+            guard bluetoothEnabled != oldValue, !isSyncingPreferences else { return }
+            let enabled = bluetoothEnabled
+            persistPreference { try await $0.updateBluetoothEnabled(enabled: enabled) }
+        }
+    }
+
     var holidayThemesEnabled: Bool = true {
         didSet {
             guard holidayThemesEnabled != oldValue, !isSyncingPreferences else { return }
@@ -158,6 +167,7 @@ final class DeviceWebsocketListViewModel {
             group.addTask { await self.observeThemeMode() }
             group.addTask { await self.observeAutoDiscovery() }
             group.addTask { await self.observeSoundSyncBetaEnabled() }
+            group.addTask { await self.observeBluetoothEnabled() }
             group.addTask { await self.observeHolidayThemesEnabled() }
             group.addTask { await self.observeHolidayThemeOverride() }
             group.addTask { await self.observePausedState() }
@@ -194,6 +204,12 @@ final class DeviceWebsocketListViewModel {
     private func observeSoundSyncBetaEnabled() async {
         await observePreference(userPreferencesRepository.soundSyncBetaEnabled) {
             soundSyncBetaEnabled = $0.boolValue
+        }
+    }
+
+    private func observeBluetoothEnabled() async {
+        await observePreference(userPreferencesRepository.bluetoothEnabled) {
+            bluetoothEnabled = $0.boolValue
         }
     }
 
@@ -360,7 +376,7 @@ extension DeviceWebsocketListViewModel {
         autoDiscoveryTask = nil
     }
 
-    /// Opens the app's Settings page where the user can toggle Local Network permission.
+    /// Opens the app's Settings page where the user can toggle the Local Network and Bluetooth permissions.
     func openSettings() {
         guard let url = URL(string: UIApplication.openSettingsURLString) else { return }
         UIApplication.shared.open(url)

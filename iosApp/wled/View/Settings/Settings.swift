@@ -16,6 +16,10 @@ struct Settings: View {
     @Binding var holidayThemesEnabled: Bool
     @Binding var holidayThemeOverride: HolidayTheme?
     @Binding var soundSyncBetaEnabled: Bool
+    @Binding var bluetoothEnabled: Bool
+    /// Bluetooth access was refused; only the Settings app can change it.
+    var isBluetoothDenied: Bool = false
+    var onOpenAppSettings: (() -> Void)?
     var onShowChangelog: (() -> Void)?
     /// Injectable so snapshot tests don't change with every release.
     var appVersion: String = Bundle.main.appVersionName
@@ -48,6 +52,28 @@ struct Settings: View {
                     }
                 } footer: {
                     Text("When disabled, pull down on the device list to scan manually.")
+                }
+
+                Section {
+                    Toggle(isOn: $bluetoothEnabled) {
+                        Label("Enable Bluetooth (BLE)", systemImage: "dot.radiowaves.left.and.right")
+                    }
+
+                    if isBluetoothDenied, let onOpenAppSettings {
+                        Button {
+                            onOpenAppSettings()
+                        } label: {
+                            Label("Open Settings", systemImage: "gear")
+                        }
+                    }
+                } header: {
+                    Text("Bluetooth")
+                } footer: {
+                    if isBluetoothDenied {
+                        Text("Bluetooth access denied. Allow it in the Settings app to use this feature.")
+                    } else {
+                        Text("Control devices over Bluetooth when they can't be reached over Wi-Fi.")
+                    }
                 }
 
                 Section("Theme") {
@@ -145,6 +171,7 @@ struct Settings: View {
         autoDiscovery: .constant(true),
         holidayThemesEnabled: .constant(true),
         holidayThemeOverride: .constant(nil),
-        soundSyncBetaEnabled: .constant(false)
+        soundSyncBetaEnabled: .constant(false),
+        bluetoothEnabled: .constant(false)
     )
 }

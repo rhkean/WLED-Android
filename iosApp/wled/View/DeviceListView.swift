@@ -23,6 +23,7 @@ struct DeviceListView: View {
     @State private var devicePendingDeletion: DeviceWithState?
     @State private var pendingDeepLinkMac: String?
     @State private var columnVisibility = NavigationSplitViewVisibility.doubleColumn
+    @State private var bluetoothAuthorization = BluetoothAuthorization()
 
     @AppStorage("lastSelectedDeviceMac") private var lastSelectedDeviceMac: String = ""
 
@@ -92,6 +93,9 @@ struct DeviceListView: View {
                             holidayThemesEnabled: $viewModel.holidayThemesEnabled,
                             holidayThemeOverride: $viewModel.holidayThemeOverride,
                             soundSyncBetaEnabled: $viewModel.soundSyncBetaEnabled,
+                            bluetoothEnabled: bluetoothAuthorization.settingBinding($viewModel.bluetoothEnabled),
+                            isBluetoothDenied: bluetoothAuthorization.isDenied,
+                            onOpenAppSettings: { viewModel.openSettings() },
                             onShowChangelog: {
                                 pendingShowChangelog = true
                                 showSettingsSheet = false
@@ -177,6 +181,7 @@ struct DeviceListView: View {
             switch newPhase {
             case .active:
                 viewModel.onResume()
+                bluetoothAuthorization.refresh()  // access may have changed in the Settings app
             case .background:
                 viewModel.onPause()
             case .inactive:

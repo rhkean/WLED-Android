@@ -20,6 +20,7 @@ class UserPreferencesRepository(private val dataStore: DataStore<UserPreferences
     val autoDiscovery: Flow<Boolean> = dataStore.data.map { it.automaticDiscovery }.distinctUntilChanged()
     val showOfflineDevicesLast: Flow<Boolean> = dataStore.data.map { it.showOfflineLast }.distinctUntilChanged()
     val showHiddenDevices: Flow<Boolean> = dataStore.data.map { it.showHiddenDevices }.distinctUntilChanged()
+    val bluetoothEnabled: Flow<Boolean> = dataStore.data.map { it.bluetoothEnabled }.distinctUntilChanged()
     val lastUpdateCheckDate: Flow<Long> = dataStore.data.map { it.lastUpdateCheckDate }.distinctUntilChanged()
     val lastChangelogVersionSeen: Flow<String> = dataStore.data.map {
         it.lastChangelogVersionSeen
@@ -90,6 +91,16 @@ class UserPreferencesRepository(private val dataStore: DataStore<UserPreferences
         dataStore.updateData {
             it.copy(
                 showHiddenDevices = showHiddenDevices,
+                dateLastWritten = currentTimeMillis(),
+            )
+        }
+    }
+
+    suspend fun updateBluetoothEnabled(enabled: Boolean) {
+        logger.d { "updateBluetoothEnabled" }
+        dataStore.updateData {
+            it.copy(
+                bluetoothEnabled = enabled,
                 dateLastWritten = currentTimeMillis(),
             )
         }

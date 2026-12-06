@@ -31,4 +31,5 @@ data class UserPreferences(
     val soundSyncBetaEnabled: Boolean = false,
     val holidayThemesEnabled: Boolean = true,
     val holidayThemeOverride: HolidayTheme? = null,
+    val bluetoothEnabled: Boolean = false,
 )

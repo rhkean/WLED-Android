@@ -37,6 +37,7 @@ class SettingsViewModelTest {
     private val soundSyncBetaEnabledFlow = MutableStateFlow(false)
     private val holidayThemesEnabledFlow = MutableStateFlow(true)
     private val holidayThemeOverrideFlow = MutableStateFlow<HolidayTheme?>(null)
+    private val bluetoothEnabledFlow = MutableStateFlow(false)
 
     @BeforeEach
     fun setUp() {
@@ -48,6 +49,7 @@ class SettingsViewModelTest {
         every { preferencesRepository.holidayThemesEnabled } returns holidayThemesEnabledFlow
         every { preferencesRepository.holidayThemeOverride } returns holidayThemeOverrideFlow
         every { preferencesRepository.soundSyncBetaEnabled } returns soundSyncBetaEnabledFlow
+        every { preferencesRepository.bluetoothEnabled } returns bluetoothEnabledFlow
     }
 
     @AfterEach
@@ -146,5 +148,28 @@ class SettingsViewModelTest {
         advanceUntilIdle()
 
         coVerify { preferencesRepository.updateHolidayThemeOverride(HolidayTheme.WinterHolidays) }
+    }
+
+    @Test
+    fun `settingsState reflects bluetoothEnabled flow`() = runTest(testDispatcher) {
+        val viewModel = createViewModel()
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
+            viewModel.settingsState.collect()
+        }
+
+        bluetoothEnabledFlow.value = true
+        advanceUntilIdle()
+
+        assertTrue(viewModel.settingsState.value.isBluetoothEnabled)
+    }
+
+    @Test
+    fun `setBluetoothEnabled updates preference`() = runTest(testDispatcher) {
+        val viewModel = createViewModel()
+
+        viewModel.setBluetoothEnabled(true)
+        advanceUntilIdle()
+
+        coVerify { preferencesRepository.updateBluetoothEnabled(true) }
     }
 }
