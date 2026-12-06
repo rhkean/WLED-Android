@@ -21,6 +21,8 @@ import ca.cgagnier.wlednativeandroid.service.NetworkConnectivityManager
 import ca.cgagnier.wlednativeandroid.service.api.DeviceApiFactory
 import ca.cgagnier.wlednativeandroid.service.api.createHttpClient
 import ca.cgagnier.wlednativeandroid.service.api.github.GithubApi
+import ca.cgagnier.wlednativeandroid.service.ble.BluetoothPlatformState
+import ca.cgagnier.wlednativeandroid.service.ble.IosBluetoothPlatformState
 import ca.cgagnier.wlednativeandroid.service.soundsync.SoundSyncDeviceConfigService
 import ca.cgagnier.wlednativeandroid.service.update.DeviceUpdateManager
 import ca.cgagnier.wlednativeandroid.service.update.ReleaseService
@@ -48,6 +50,7 @@ internal val iosPlatformModule
         }
         single<HttpClient> { DeviceApiFactory.createHttpClient(json = get()) } onClose { it?.close() }
         single<NetworkConnectivityManager> { IosNetworkConnectivityManager(get()) }
+        single<BluetoothPlatformState> { IosBluetoothPlatformState() }
     }
 
 /**

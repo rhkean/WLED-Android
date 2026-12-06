@@ -21,6 +21,8 @@ import ca.cgagnier.wlednativeandroid.service.NetworkConnectivityManager
 import ca.cgagnier.wlednativeandroid.service.WidgetStateSync
 import ca.cgagnier.wlednativeandroid.service.api.DeviceApiFactory
 import ca.cgagnier.wlednativeandroid.service.api.createHttpClient
+import ca.cgagnier.wlednativeandroid.service.ble.AndroidBluetoothPlatformState
+import ca.cgagnier.wlednativeandroid.service.ble.BluetoothPlatformState
 import ca.cgagnier.wlednativeandroid.service.soundsync.SoundSyncManager
 import ca.cgagnier.wlednativeandroid.ui.ChangelogViewModel
 import ca.cgagnier.wlednativeandroid.ui.MainViewModel
@@ -97,6 +99,7 @@ val appModule: Module = module {
         AndroidNetworkConnectivityManager(androidContext(), get())
     }
 
+    single<BluetoothPlatformState> { AndroidBluetoothPlatformState(androidContext()) }
     single<DeviceDiscovery> {
         AndroidDeviceDiscovery(androidContext())
     }
