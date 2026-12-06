@@ -10,6 +10,8 @@ import ca.cgagnier.wlednativeandroid.service.DeviceDiscovery
 import ca.cgagnier.wlednativeandroid.service.DeviceFirstContactService
 import ca.cgagnier.wlednativeandroid.service.NetworkConnectivityManager
 import ca.cgagnier.wlednativeandroid.service.WidgetStateSync
+import ca.cgagnier.wlednativeandroid.service.ble.BleConnectionFactory
+import ca.cgagnier.wlednativeandroid.service.ble.BleScanner
 import ca.cgagnier.wlednativeandroid.service.soundsync.SoundSyncDeviceConfigService
 import ca.cgagnier.wlednativeandroid.service.soundsync.SoundSyncManager
 import ca.cgagnier.wlednativeandroid.ui.ChangelogViewModel
@@ -96,5 +98,7 @@ class KoinModuleTest : KoinTest {
         assertNotNull(get<AddressValidator>())
         assertNotNull(get<NetworkConnectivityManager>())
         assertNotNull(get<DeviceDiscovery>())
+        assertNotNull(get<BleScanner>())
+        assertNotNull(get<BleConnectionFactory>())
     }
 }

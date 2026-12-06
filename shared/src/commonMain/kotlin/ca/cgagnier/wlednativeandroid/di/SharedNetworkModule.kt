@@ -5,6 +5,10 @@ import ca.cgagnier.wlednativeandroid.service.api.defaultJson
 import ca.cgagnier.wlednativeandroid.service.api.github.GithubApi
 import ca.cgagnier.wlednativeandroid.service.api.github.GithubApiEndpoints
 import ca.cgagnier.wlednativeandroid.service.api.github.KtorGithubApiEndpoints
+import ca.cgagnier.wlednativeandroid.service.ble.BleConnectionFactory
+import ca.cgagnier.wlednativeandroid.service.ble.BleScanner
+import ca.cgagnier.wlednativeandroid.service.ble.KableBleConnectionFactory
+import ca.cgagnier.wlednativeandroid.service.ble.KableBleScanner
 import ca.cgagnier.wlednativeandroid.service.websocket.DeviceConnectionFactory
 import ca.cgagnier.wlednativeandroid.service.websocket.WebsocketClientFactory
 import kotlinx.serialization.json.Json
@@ -20,4 +24,7 @@ internal val sharedNetworkModule: Module
         single<DeviceConnectionFactory> { get<WebsocketClientFactory>() }
         single<GithubApiEndpoints> { KtorGithubApiEndpoints(get(), ioDispatcher = get(IO_DISPATCHER)) }
         singleOf(::GithubApi)
+        // Nothing touches Bluetooth until a scan is collected or a connection is opened
+        single<BleScanner> { KableBleScanner() }
+        single<BleConnectionFactory> { KableBleConnectionFactory() }
     }
