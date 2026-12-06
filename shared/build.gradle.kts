@@ -61,6 +61,7 @@ kotlin {
             implementation(libs.ktor.client.content.negotiation)
             implementation(libs.ktor.client.websockets)
             implementation(libs.ktor.serialization.kotlinx.json)
+            implementation(libs.kable.core)
             implementation(libs.okio)
             api(libs.datastore.core)
             api(libs.datastore.core.okio)
