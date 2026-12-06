@@ -39,22 +39,29 @@ interface DeviceDao {
     @Query("UPDATE Device2 SET repositoryId = :repositoryId WHERE macAddress = :macAddress")
     suspend fun updateRepositoryId(macAddress: String, repositoryId: Long)
 
+    @Query("UPDATE Device2 SET bleId = :bleId WHERE macAddress = :macAddress")
+    suspend fun updateBleId(macAddress: String, bleId: String?)
+
     @Delete
     suspend fun delete(device: Device)
 
     @Query("DELETE FROM Device2")
     suspend fun deleteAll()
 
-    @Query("SELECT * FROM Device2 WHERE address = :address")
+    // address != '': devices known only over Bluetooth have no address and must never match
+    @Query("SELECT * FROM Device2 WHERE address != '' AND address = :address")
     suspend fun findDeviceByAddress(address: String): Device?
 
-    @Query("SELECT * FROM Device2 WHERE address = :address")
+    @Query("SELECT * FROM Device2 WHERE address != '' AND address = :address")
     fun findLiveDeviceByAddress(address: String): Flow<Device?>
+
+    @Query("SELECT * FROM Device2 WHERE bleId = :bleId")
+    suspend fun findDeviceByBleId(bleId: String): Device?
 
     @Query("SELECT * FROM Device2 WHERE macAddress != '' AND LOWER(macAddress) = LOWER(:address)")
     suspend fun findDeviceByMacAddress(address: String): Device?
 
-    @Query("SELECT COUNT(*) FROM Device2 WHERE address = :address")
+    @Query("SELECT COUNT(*) FROM Device2 WHERE address != '' AND address = :address")
     suspend fun count(address: String): Int
 
     @Query("SELECT * FROM Device2")

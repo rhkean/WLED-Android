@@ -26,7 +26,7 @@ import kotlinx.coroutines.IO
         Version::class,
         Asset::class,
     ],
-    version = 10,
+    version = 11,
     exportSchema = true,
     autoMigrations = [
         AutoMigration(from = 1, to = 2),
@@ -37,6 +37,8 @@ import kotlinx.coroutines.IO
         AutoMigration(from = 6, to = 7),
         AutoMigration(from = 7, to = 8, spec = DbMigration7To8::class),
         AutoMigration(from = 8, to = 9, spec = DbMigration8To9::class),
+        // 10 -> 11: Device2.bleId (nullable) for Bluetooth (BLE)
+        AutoMigration(from = 10, to = 11),
     ],
 )
 @TypeConverters(Converters::class)

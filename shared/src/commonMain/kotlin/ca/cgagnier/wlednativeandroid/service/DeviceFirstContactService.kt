@@ -184,11 +184,11 @@ class DeviceFirstContactService(
 
     /**
      * Keeps user-defined hostnames (e.g. "wled.local") and only updates the stored address if the
-     * existing address is an IP literal. This avoids overriding a hostname that may be reachable
-     * across networks.
+     * existing address is an IP literal (or empty, for a device so far known only over Bluetooth).
+     * This avoids overriding a hostname that may be reachable across networks.
      */
     private fun resolveEffectiveAddress(existingAddress: String, newAddress: String): String =
-        if (existingAddress.isIpAddress()) newAddress else existingAddress
+        if (existingAddress.isEmpty() || existingAddress.isIpAddress()) newAddress else existingAddress
 
     @Suppress("ThrowsCount")
     private suspend fun fetchDeviceInfo(address: String): Info {

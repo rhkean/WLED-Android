@@ -15,6 +15,8 @@ class DeviceRepository(private val deviceDao: DeviceDao) : DeviceStore {
 
     suspend fun findDeviceByAddress(address: String): Device? = deviceDao.findDeviceByAddress(address)
 
+    suspend fun findDeviceByBleId(bleId: String): Device? = deviceDao.findDeviceByBleId(bleId)
+
     suspend fun insert(device: Device) {
         deviceDao.insert(device)
     }
@@ -37,6 +39,9 @@ class DeviceRepository(private val deviceDao: DeviceDao) : DeviceStore {
 
     override suspend fun updateRepositoryId(macAddress: String, repositoryId: Long) =
         deviceDao.updateRepositoryId(macAddress, repositoryId)
+
+    /** Records (or with null, forgets) the board's Bluetooth identifier after pairing with this phone. */
+    suspend fun updateBleId(macAddress: String, bleId: String?) = deviceDao.updateBleId(macAddress, bleId)
 
     override suspend fun updateLastSeen(macAddress: String, lastSeen: Long) =
         deviceDao.updateLastSeen(macAddress, lastSeen)
