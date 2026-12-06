@@ -3,7 +3,6 @@ package ca.cgagnier.wlednativeandroid.service.ble
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.SharedFlow
 import kotlin.time.Duration
 
 /** [BleConnection] with scripted results; records what was asked of it. */
@@ -13,7 +12,6 @@ internal class FakeBleConnection(
     var answers: Map<String, BleMessage> = emptyMap(),
 ) : BleConnection {
     override val status = MutableStateFlow(BleStatus.DISCONNECTED)
-    override val stateMessages: SharedFlow<BleMessage> = MutableSharedFlow()
     var connectCalls = 0
 
     /** When set, [connect] waits for it, e.g. to observe what happens while connecting. */
@@ -27,7 +25,17 @@ internal class FakeBleConnection(
         return connectResult
     }
 
-    override suspend fun writeState(json: String) = status.value == BleStatus.CONNECTED
+    override val stateMessages = MutableSharedFlow<BleMessage>()
+    var rssi: Int? = -62
+    val writtenStates = mutableListOf<String>()
+
+    override suspend fun writeState(json: String): Boolean {
+        if (status.value != BleStatus.CONNECTED) return false
+        writtenStates += json
+        return true
+    }
+
+    override suspend fun rssi(): Int? = rssi.takeIf { status.value == BleStatus.CONNECTED }
 
     override suspend fun request(line: String, timeout: Duration): BleMessage? =
         answers[line].takeIf { status.value == BleStatus.CONNECTED }

@@ -74,6 +74,9 @@ interface BleConnection {
 
     suspend fun disconnect()
 
+    /** Signal strength of the connected board in dBm, or null when not connected or the read failed. */
+    suspend fun rssi(): Int?
+
     companion object {
         /** About 70 chunks at MTU 23 for a 1.3 KB answer; generous for slow links. */
         val DEFAULT_REQUEST_TIMEOUT: Duration = 10.seconds

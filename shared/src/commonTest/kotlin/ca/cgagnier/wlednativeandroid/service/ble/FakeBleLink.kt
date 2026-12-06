@@ -52,6 +52,14 @@ internal class FakeBleLink : BleLink {
         connected.value = false
     }
 
+    var rssi = -62
+    var rssiFailure: Exception? = null
+
+    override suspend fun rssi(): Int {
+        rssiFailure?.let { throw it }
+        return rssi
+    }
+
     override fun close() {
         isClosed = true
     }

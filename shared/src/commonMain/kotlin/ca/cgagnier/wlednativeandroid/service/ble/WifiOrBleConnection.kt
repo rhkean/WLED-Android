@@ -1,0 +1,260 @@
+package ca.cgagnier.wlednativeandroid.service.ble
+
+import ca.cgagnier.wlednativeandroid.model.wledapi.DeviceStateInfo
+import ca.cgagnier.wlednativeandroid.model.wledapi.Info
+import ca.cgagnier.wlednativeandroid.model.wledapi.State
+import ca.cgagnier.wlednativeandroid.service.websocket.ConnectionLink
+import ca.cgagnier.wlednativeandroid.service.websocket.DeviceConnection
+import ca.cgagnier.wlednativeandroid.service.websocket.DeviceTransport
+import ca.cgagnier.wlednativeandroid.service.websocket.WebsocketStatus
+import ca.cgagnier.wlednativeandroid.shared.SynchronizedObject
+import ca.cgagnier.wlednativeandroid.shared.synchronized
+import co.touchlab.kermit.Logger
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asSharedFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import kotlinx.serialization.KSerializer
+import kotlinx.serialization.SerializationException
+import kotlinx.serialization.json.Json
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.seconds
+
+private val logger = Logger.withTag("WifiOrBleConnection")
+
+/**
+ * @property wifiAttemptsBeforeBle Failed Wi-Fi attempts in a row before falling back to BLE.
+ * @property bleRetryDelay Wait between BLE connection attempts while Wi-Fi stays unreachable.
+ * @property rssiInterval How often the BLE signal strength is read while connected over BLE.
+ */
+data class WifiOrBleConfig(
+    val wifiAttemptsBeforeBle: Int = 2,
+    val bleRetryDelay: Duration = 15.seconds,
+    val rssiInterval: Duration = 5.seconds,
+)
+
+/**
+ * Reaches a device over Wi-Fi first and over BLE when Wi-Fi can't.
+ *
+ * - With an address and a BLE id: Wi-Fi is tried; after [WifiOrBleConfig.wifiAttemptsBeforeBle] failed attempts in a
+ *   row, BLE connects. Wi-Fi keeps retrying meanwhile, and BLE is dropped as soon as Wi-Fi connects (the board only
+ *   accepts one BLE connection, so it isn't held longer than needed).
+ * - Without an address (paired over BLE, IP not known yet): BLE only.
+ * - Without a BLE id: Wi-Fi only.
+ *
+ * After the board refuses BLE ([ConnectionLink.needsRePairing]), BLE is only tried again on [connect] (e.g. a
+ * refresh): every attempt makes the phone ask to pair, so it isn't retried on its own.
+ *
+ * Over BLE, the device's state and info come from `GET /json/si` once connected; the board's state pushes carry the
+ * state only, so they are combined with that info.
+ *
+ * @param wifi The Wi-Fi connection, or null when the device has no address.
+ * @param ble The BLE connection, or null when the device was never paired over BLE.
+ */
+class WifiOrBleConnection(
+    private val wifi: DeviceConnection?,
+    private val ble: BleConnection?,
+    private val json: Json,
+    scope: CoroutineScope,
+    private val config: WifiOrBleConfig = WifiOrBleConfig(),
+) : DeviceConnection {
+
+    private val parentScope = scope
+    private val job = SupervisorJob(scope.coroutineContext[Job])
+    private val scope = CoroutineScope(scope.coroutineContext + job)
+    private val lock = SynchronizedObject()
+    private var bleJob: Job? = null
+    private var isPaused = false
+    private var isDestroyed = false
+
+    private val bleStatus = MutableStateFlow(WebsocketStatus.DISCONNECTED)
+
+    override val status: StateFlow<WebsocketStatus> =
+        combine(wifi?.status ?: flowOf(WebsocketStatus.DISCONNECTED), bleStatus, ::combinedStatus)
+            .stateIn(this.scope, SharingStarted.Eagerly, WebsocketStatus.DISCONNECTED)
+
+    private val _incomingStateInfo = MutableSharedFlow<DeviceStateInfo>(extraBufferCapacity = STATE_BUFFER)
+    override val incomingStateInfo: SharedFlow<DeviceStateInfo> = _incomingStateInfo.asSharedFlow()
+
+    override val failedConnectAttempts: StateFlow<Int> = wifi?.failedConnectAttempts ?: MutableStateFlow(0)
+
+    private val _link = MutableStateFlow(ConnectionLink())
+    override val link: StateFlow<ConnectionLink> = _link.asStateFlow()
+
+    init {
+        if (wifi != null) {
+            this.scope.launch { wifi.incomingStateInfo.collect { _incomingStateInfo.emit(it) } }
+            if (ble != null) watchWifi(wifi)
+        }
+    }
+
+    private fun watchWifi(wifi: DeviceConnection) {
+        scope.launch {
+            wifi.status.collect { status ->
+                if (status == WebsocketStatus.CONNECTED) {
+                    logger.d { "Wi-Fi connected to ${ble?.bleId}; BLE not needed" }
+                    stopBle()
+                    _link.value = ConnectionLink()
+                }
+            }
+        }
+        scope.launch {
+            wifi.failedConnectAttempts.collect { failed ->
+                if (failed >= config.wifiAttemptsBeforeBle) startBle(automatic = true)
+            }
+        }
+    }
+
+    override fun connect() {
+        wifi?.connect()
+        if (wifi == null || wifi.failedConnectAttempts.value >= config.wifiAttemptsBeforeBle) startBle()
+    }
+
+    override fun pause() {
+        synchronized(lock) { isPaused = true }
+        wifi?.pause()
+        stopBle()
+    }
+
+    override fun resume() {
+        synchronized(lock) { isPaused = false }
+        wifi?.resume()
+        if (wifi == null) startBle(automatic = true)
+    }
+
+    override fun destroy() {
+        synchronized(lock) { isDestroyed = true }
+        wifi?.destroy()
+        stopBle()
+        job.cancel()
+    }
+
+    override suspend fun sendState(state: State): Boolean {
+        if (wifi != null && wifi.status.value == WebsocketStatus.CONNECTED) return wifi.sendState(state)
+        if (ble != null && bleStatus.value == WebsocketStatus.CONNECTED) {
+            return ble.writeState(json.encodeToString(State.serializer(), state))
+        }
+        return wifi?.sendState(state) ?: false
+    }
+
+    /** @param automatic Not asked for by [connect]: skipped while the board needs pairing again. */
+    private fun startBle(automatic: Boolean = false) {
+        val connection = ble ?: return
+        if (automatic && _link.value.needsRePairing) return
+        synchronized(lock) {
+            if (isPaused || isDestroyed || bleJob?.isActive == true) return
+            bleJob = scope.launch { runBle(connection) }
+        }
+    }
+
+    private fun stopBle() {
+        val connection = ble ?: return
+        val running = synchronized(lock) { bleJob.also { bleJob = null } } ?: return
+        running.cancel()
+        bleStatus.value = WebsocketStatus.DISCONNECTED
+        // Same dispatcher, but not cancelled with this connection: it must also run when the connection is destroyed
+        parentScope.launch(NonCancellable) { connection.disconnect() }
+    }
+
+    /** Connects over BLE and serves the device until the link drops, retrying while Wi-Fi stays unreachable. */
+    private suspend fun runBle(connection: BleConnection) {
+        try {
+            while (true) {
+                bleStatus.value = WebsocketStatus.CONNECTING
+                when (connection.connect()) {
+                    BleStatus.CONNECTED -> {
+                        _link.update { it.copy(needsRePairing = false) }
+                        serveBle(connection)
+                    }
+
+                    BleStatus.NOT_PAIRED -> {
+                        logger.i { "${connection.bleId} needs to be paired again" }
+                        _link.value = ConnectionLink(needsRePairing = true)
+                        return
+                    }
+
+                    else -> Unit
+                }
+                bleStatus.value = WebsocketStatus.DISCONNECTED
+                delay(config.bleRetryDelay)
+            }
+        } finally {
+            bleStatus.value = WebsocketStatus.DISCONNECTED
+            _link.update { ConnectionLink(needsRePairing = it.needsRePairing) }
+        }
+    }
+
+    private suspend fun serveBle(connection: BleConnection) = coroutineScope {
+        val info = MutableStateFlow<Info?>(null)
+        val pushes = launch {
+            connection.stateMessages.collect { message ->
+                val currentInfo = info.value ?: return@collect
+                decodeOrNull(message, State.serializer())?.let {
+                    _incomingStateInfo.emit(DeviceStateInfo(it, currentInfo))
+                }
+            }
+        }
+        val stateInfo = connection.request(STATE_INFO_REQUEST)?.let { decodeOrNull(it, DeviceStateInfo.serializer()) }
+        if (stateInfo == null) {
+            logger.w { "${connection.bleId} didn't send its state and info" }
+            pushes.cancel()
+            withContext(NonCancellable) { connection.disconnect() }
+            return@coroutineScope
+        }
+        info.value = stateInfo.info
+        _incomingStateInfo.emit(stateInfo)
+        _link.value = ConnectionLink(transport = DeviceTransport.BLE, bleRssi = connection.rssi())
+        bleStatus.value = WebsocketStatus.CONNECTED
+        val signal = launch {
+            while (true) {
+                delay(config.rssiInterval)
+                connection.rssi()?.let { rssi -> _link.update { it.copy(bleRssi = rssi) } }
+            }
+        }
+        connection.status.first { it != BleStatus.CONNECTED }
+        logger.i { "BLE link to ${connection.bleId} lost" }
+        signal.cancel()
+        pushes.cancel()
+        _link.value = ConnectionLink()
+    }
+
+    private fun <T> decodeOrNull(message: BleMessage, serializer: KSerializer<T>): T? {
+        if (!message.isOk) return null
+        return try {
+            json.decodeFromString(serializer, message.bodyText())
+        } catch (e: SerializationException) {
+            logger.w(e) { "Unreadable message from ${ble?.bleId}" }
+            null
+        } catch (e: IllegalArgumentException) {
+            logger.w(e) { "Unreadable message from ${ble?.bleId}" }
+            null
+        }
+    }
+
+    private companion object {
+        const val STATE_INFO_REQUEST = "GET /json/si"
+        const val STATE_BUFFER = 8
+
+        fun combinedStatus(wifi: WebsocketStatus, ble: WebsocketStatus): WebsocketStatus = when {
+            wifi == WebsocketStatus.CONNECTED || ble == WebsocketStatus.CONNECTED -> WebsocketStatus.CONNECTED
+            wifi == WebsocketStatus.CONNECTING || ble == WebsocketStatus.CONNECTING -> WebsocketStatus.CONNECTING
+            else -> WebsocketStatus.DISCONNECTED
+        }
+    }
+}

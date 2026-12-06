@@ -14,12 +14,39 @@ import kotlinx.coroutines.flow.StateFlow
 interface DeviceConnection {
     val status: StateFlow<WebsocketStatus>
     val incomingStateInfo: SharedFlow<DeviceStateInfo>
+
+    /** Connection attempts that failed in a row; back to 0 once connected (or resumed). */
+    val failedConnectAttempts: StateFlow<Int> get() = NO_FAILED_ATTEMPTS
+
+    /** How the device is reached right now. */
+    val link: StateFlow<ConnectionLink> get() = WIFI_LINK
     fun connect()
     fun pause()
     fun resume()
     fun destroy()
     suspend fun sendState(state: State): Boolean
 }
+
+/** The way the app talks to a device. */
+enum class DeviceTransport {
+    WIFI,
+    BLE,
+}
+
+/**
+ * @property transport What the connection currently uses (Wi-Fi when nothing is connected).
+ * @property bleRssi Signal strength of the BLE link in dBm, while [transport] is [DeviceTransport.BLE].
+ * @property needsRePairing The board refused the last BLE connection: the bond was removed on the phone or the
+ *   board, so it has to be paired again (in its pairing window).
+ */
+data class ConnectionLink(
+    val transport: DeviceTransport = DeviceTransport.WIFI,
+    val bleRssi: Int? = null,
+    val needsRePairing: Boolean = false,
+)
+
+private val NO_FAILED_ATTEMPTS: StateFlow<Int> = MutableStateFlow(0)
+private val WIFI_LINK: StateFlow<ConnectionLink> = MutableStateFlow(ConnectionLink())
 
 /**
  * Factory for creating [DeviceConnection] instances for given network addresses.

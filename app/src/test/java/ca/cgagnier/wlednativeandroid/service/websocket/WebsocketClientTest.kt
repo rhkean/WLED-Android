@@ -12,6 +12,7 @@ import io.mockk.mockk
 import io.mockk.unmockkAll
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableJob
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.SupervisorJob
@@ -294,6 +295,63 @@ class WebsocketClientTest {
         every { session.coroutineContext } returns sessionJob + Dispatchers.Default
         coEvery { session.send(any()) } coAnswers { outgoing.send(firstArg()) }
         return MockSessionHolder(session, incoming, outgoing, sessionJob)
+    }
+
+    private fun TestScope.clientOpening(opener: (attempt: Int) -> DefaultClientWebSocketSession): WebsocketClient {
+        val localDispatcher = StandardTestDispatcher(testScheduler)
+        val attempts = AtomicInteger(0)
+        return WebsocketClient(
+            device = device,
+            httpClient = httpClient,
+            json = json,
+            coroutineDispatcher = localDispatcher,
+            coroutineScope = CoroutineScope(backgroundScope.coroutineContext + localDispatcher),
+            sessionOpener = { _, _ -> opener(attempts.incrementAndGet()) },
+        )
+    }
+
+    @Test
+    fun `a failed attempt is counted`() = runTest {
+        val client = clientOpening { throw IOException("unreachable") }
+
+        client.connect()
+        runCurrent()
+
+        assertEquals(1, client.failedConnectAttempts.value)
+    }
+
+    @Test
+    fun `connecting resets the failed attempts`() = runTest {
+        val session = createMockSession(relaxed = true)
+        val client = clientOpening { attempt ->
+            if (attempt ==
+                1
+            ) {
+                throw IOException("unreachable")
+            } else {
+                session.session
+            }
+        }
+        client.connect()
+        runCurrent()
+
+        // Backoff attempt 0: 2000ms +- 25%
+        advanceTimeBy(2600L)
+        runCurrent()
+
+        assertEquals(0, client.failedConnectAttempts.value)
+    }
+
+    @Test
+    fun `resume resets the failed attempts`() = runTest {
+        val client = clientOpening { throw IOException("unreachable") }
+        client.connect()
+        runCurrent()
+        client.pause()
+
+        client.resume()
+
+        assertEquals(0, client.failedConnectAttempts.value)
     }
 
     @Test

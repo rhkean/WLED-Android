@@ -37,6 +37,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -114,6 +115,9 @@ class WebsocketClient(
         onBufferOverflow = BufferOverflow.DROP_OLDEST,
     )
     override val incomingStateInfo: SharedFlow<DeviceStateInfo> = _incomingStateInfo.asSharedFlow()
+
+    private val _failedConnectAttempts = MutableStateFlow(0)
+    override val failedConnectAttempts: StateFlow<Int> = _failedConnectAttempts.asStateFlow()
 
     private val stateLock = SynchronizedObject()
     private var isManuallyDisconnected = false
@@ -203,6 +207,7 @@ class WebsocketClient(
             logger.d { "Not resuming $address: manually disconnected or destroyed" }
             return
         }
+        _failedConnectAttempts.value = 0
         connect()
     }
 
@@ -230,6 +235,8 @@ class WebsocketClient(
             val wasConnected = connectAndConsumeFrames(retryCount)
             if (wasConnected) {
                 retryCount = 0
+            } else {
+                _failedConnectAttempts.update { it + 1 }
             }
 
             if (coroutineContext.isActive && canConnect()) {
@@ -281,6 +288,7 @@ class WebsocketClient(
             if (!sessionBound) {
                 throw CancellationException("Connection superseded or cancelled during handshake")
             }
+            _failedConnectAttempts.value = 0
             _status.value = WebsocketStatus.CONNECTED
 
             consumeIncomingFrames(session)

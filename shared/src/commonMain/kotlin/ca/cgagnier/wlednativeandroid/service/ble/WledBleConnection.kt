@@ -147,6 +147,19 @@ internal class WledBleConnection(
         }
     }
 
+    override suspend fun rssi(): Int? {
+        val current = session?.takeIf { _status.value == BleStatus.CONNECTED } ?: return null
+        return try {
+            current.link.rssi()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (@Suppress("TooGenericExceptionCaught") e: Exception) {
+            // Bluetooth boundary: a failed read only means no fresh value
+            logger.d(e) { "Reading the signal of $bleId failed" }
+            null
+        }
+    }
+
     override suspend fun writeState(json: String): Boolean = write(BleProtocol.STATE_CHARACTERISTIC_UUID, json)
 
     override suspend fun request(line: String, timeout: Duration): BleMessage? = requestMutex.withLock {

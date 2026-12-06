@@ -1,5 +1,6 @@
 package ca.cgagnier.wlednativeandroid.service.ble
 
+import com.juul.kable.ExperimentalKableApi
 import com.juul.kable.Peripheral
 import com.juul.kable.Scanner
 import com.juul.kable.State
@@ -52,6 +53,9 @@ internal class KableBleLink(private val peripheral: Peripheral) : BleLink {
     }
 
     override suspend fun disconnect() = peripheral.disconnect()
+
+    @OptIn(ExperimentalKableApi::class) // reading the RSSI of a connected peripheral, on Android and Apple
+    override suspend fun rssi(): Int = peripheral.rssi()
 
     override fun close() = peripheral.close()
 

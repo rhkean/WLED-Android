@@ -23,6 +23,9 @@ internal interface BleLink {
 
     suspend fun disconnect()
 
+    /** Reads the signal strength of the connected link, in dBm. */
+    suspend fun rssi(): Int
+
     /** Releases the link; it can't be used afterwards. */
     fun close()
 }

@@ -32,6 +32,25 @@ class WledBleConnectionTest {
     }
 
     @Test
+    fun rssiReadsTheConnectedLink() = runTest {
+        link.rssi = -71
+
+        assertEquals(-71, connected().rssi())
+    }
+
+    @Test
+    fun rssiIsNullWhenNotConnected() = runTest {
+        assertNull(connection(backgroundScope).rssi())
+    }
+
+    @Test
+    fun rssiIsNullWhenTheReadFails() = runTest {
+        link.rssiFailure = IllegalStateException("not connected")
+
+        assertNull(connected().rssi())
+    }
+
+    @Test
     fun connectReturnsConnected() = runTest {
         assertEquals(BleStatus.CONNECTED, connection(backgroundScope).connect())
     }
