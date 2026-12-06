@@ -18,7 +18,7 @@ env:
   RECORD_ANDROID_SCREENSHOTS: 'false'
   RECORD_IOS_SNAPSHOTS: 'false'
   # Stress mode: run only these iOS tests (xcodebuild -only-testing value), this many times; empty = normal run
-  IOS_ONLY_TESTING: 'wledTests/DeviceListNavigationTests'
+  IOS_ONLY_TESTING: 'WLEDTests/DeviceListNavigationTests'
   IOS_TEST_ITERATIONS: '30'
 
 permissions:
