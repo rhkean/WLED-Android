@@ -48,19 +48,28 @@ struct DeviceListViewSnapshotTests {
         )
     }
 
+    /// Boards found over Bluetooth, not paired yet, between the connected and the offline devices.
+    @Test func testDeviceListNearbyBoardsLightSnapshot() async throws {
+        try await assertDeviceListSnapshot(style: .light, nearbyBoards: [
+            NearbyBleBoard(bleId: "9C:13:9E:BA:75:02", name: "WLED-Porch", rssi: -58, isPairing: false, missedScans: 0),
+            NearbyBleBoard(bleId: "9C:13:9E:BA:75:07", name: nil, rssi: -84, isPairing: false, missedScans: 0)
+        ])
+    }
+
     // MARK: - Helpers
 
     /// Uses `precision: 0.99` to absorb Liquid Glass toolbar refraction jitter.
     private func assertDeviceListSnapshot(
         style: UIUserInterfaceStyle,
         date: CalendarDate = CalendarDate(month: 6, dayOfMonth: 15),
+        nearbyBoards: [NearbyBleBoard] = [],
         fileID: StaticString = #fileID,
         file: StaticString = #filePath,
         testName: String = #function,
         line: UInt = #line,
         column: UInt = #column
     ) async throws {
-        let viewModel = try await makePopulatedViewModel(date: date)
+        let viewModel = try await makePopulatedViewModel(date: date, nearbyBoards: nearbyBoards)
         let view = DeviceListView(
             viewModel: viewModel,
             changelogViewModel: ChangelogViewModel(database: database),
@@ -87,7 +96,8 @@ struct DeviceListViewSnapshotTests {
     }
 
     private func makePopulatedViewModel(
-        date: CalendarDate = CalendarDate(month: 6, dayOfMonth: 15)
+        date: CalendarDate = CalendarDate(month: 6, dayOfMonth: 15),
+        nearbyBoards: [NearbyBleBoard] = []
     ) async throws -> DeviceWebsocketListViewModel {
         let onlineDevice = Device(
             macAddress: "AA:BB:CC:DD:EE:01",
@@ -127,6 +137,9 @@ struct DeviceListViewSnapshotTests {
         let viewModel = DeviceWebsocketListViewModel(
             database: database,
             discoveryService: discoveryService,
+            nearbyBoardsStream: {
+                AsyncStream { continuation in continuation.yield(nearbyBoards) }
+            },
             currentDateProvider: { date }
         )
 
@@ -200,6 +213,7 @@ struct DeviceListViewSnapshotTests {
             viewModel.onlineDevices.count == 2
                 && viewModel.offlineDevices.count == 1
                 && viewModel.onlineDevices.allSatisfy { $0.stateInfo != nil }
+                && viewModel.nearbyBoards.count == nearbyBoards.count
         }
 
         return viewModel

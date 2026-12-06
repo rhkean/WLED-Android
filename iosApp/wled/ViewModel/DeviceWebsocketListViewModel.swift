@@ -130,7 +130,9 @@ final class DeviceWebsocketListViewModel {
     @ObservationIgnored private var bleScanRound: BleScanRound?
 
     /// Boards found over Bluetooth that aren't paired yet ("found, not paired"), by name.
-    var nearbyBoards: [NearbyBleBoard] = []
+    private(set) var nearbyBoards: [NearbyBleBoard] = []
+    /// Makes the stream of found boards to show instead of the scanner's (previews and snapshot tests).
+    @ObservationIgnored private let nearbyBoardsStream: (() -> AsyncStream<[NearbyBleBoard]>)?
     /// Outcome of the last ``pairBoard(_:)``, shown in an alert until dismissed.
     var pairingMessage: String?
 
@@ -141,9 +143,11 @@ final class DeviceWebsocketListViewModel {
         database: AppDatabase = .shared,
         discoveryService: (any DeviceDiscovering)? = nil,
         widgetSnapshotStore: WledWidgetSnapshotStore = .shared,
+        nearbyBoardsStream: (() -> AsyncStream<[NearbyBleBoard]>)? = nil,
         currentDateProvider: @escaping () -> CalendarDate = { PlatformKt.currentLocalDate() }
     ) {
         self.database = database
+        self.nearbyBoardsStream = nearbyBoardsStream
         self.connectionManager = connectionManager ?? database.deviceConnectionManager
         self.deviceFirstContactService = database.deviceFirstContactService
         self.userPreferencesRepository = database.userPreferencesRepository
@@ -192,6 +196,13 @@ final class DeviceWebsocketListViewModel {
     }
 
     private func observeNearbyBoards() async {
+        if let nearbyBoardsStream {
+            for await boards in nearbyBoardsStream() {
+                guard !Task.isCancelled else { break }
+                nearbyBoards = boards
+            }
+            return
+        }
         for await boards in database.nearbyBleBoards.sortedBoards {
             guard !Task.isCancelled else { break }
             nearbyBoards = boards

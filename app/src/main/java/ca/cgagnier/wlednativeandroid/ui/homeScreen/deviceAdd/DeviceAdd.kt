@@ -175,7 +175,7 @@ private fun step1AddressForm(step: DeviceAddStep.Form, viewModel: DeviceAddViewM
     )
 }
 
-private data class NearbyBoardPickerState(
+internal data class NearbyBoardPickerState(
     val boards: List<NearbyBleBoard>,
     val selectedBoard: NearbyBleBoard?,
     val isScanning: Boolean,
@@ -185,11 +185,16 @@ private data class NearbyBoardPickerState(
 /** Bluetooth scan button next to a drop-down of the boards found, not paired yet; Add pairs the picked one. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun NearbyBoardPicker(state: NearbyBoardPickerState, onScan: () -> Unit, onSelect: (NearbyBleBoard) -> Unit) {
+internal fun NearbyBoardPicker(
+    state: NearbyBoardPickerState,
+    onScan: () -> Unit,
+    onSelect: (NearbyBleBoard) -> Unit,
+    modifier: Modifier = Modifier,
+) {
     var expanded by remember { mutableStateOf(false) }
     val unnamed = stringResource(R.string.ble_unnamed_board)
     Row(
-        modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp),
+        modifier = modifier.fillMaxWidth().padding(bottom = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         IconButton(onClick = onScan, enabled = !state.isScanning) {
