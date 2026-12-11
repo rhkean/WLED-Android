@@ -106,6 +106,28 @@ class WifiOrBleConnectionTest {
     }
 
     @Test
+    fun aBoardSeenNearbyConnectsBleWithoutWaitingForWifi() = runTest {
+        val connection = connection()
+
+        connection.onBleSeenNearby()
+        runCurrent()
+
+        assertEquals(1, ble.connectCalls)
+    }
+
+    @Test
+    fun aBoardSeenNearbyWhileWifiIsConnectedStaysOnWifi() = runTest {
+        val connection = connection()
+        wifi.status.value = WebsocketStatus.CONNECTED
+        runCurrent()
+
+        connection.onBleSeenNearby()
+        runCurrent()
+
+        assertEquals(0, ble.connectCalls)
+    }
+
+    @Test
     fun oneFailedWifiAttemptDoesNotConnectBle() = runTest {
         connection()
 
@@ -297,6 +319,39 @@ class WifiOrBleConnectionTest {
         runCurrent()
 
         assertFalse(connection.status.value == WebsocketStatus.CONNECTED)
+    }
+
+    @Test
+    fun pauseKeepsTheBleLink() = runTest {
+        val connection = connectedOverBle()
+
+        connection.pause()
+        runCurrent()
+
+        assertEquals(DeviceTransport.BLE, connection.link.value.transport)
+    }
+
+    @Test
+    fun resumeAfterBleReconnectsBleRightAway() = runTest {
+        val connection = connectedOverBle()
+        connection.pause()
+        runCurrent()
+
+        connection.resume()
+        runCurrent()
+
+        assertEquals(2, ble.connectCalls)
+    }
+
+    @Test
+    fun resumeAfterWifiDoesNotConnectBle() = runTest {
+        val connection = connection()
+        connection.pause()
+
+        connection.resume()
+        runCurrent()
+
+        assertEquals(0, ble.connectCalls)
     }
 
     @Test

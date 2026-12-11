@@ -75,14 +75,18 @@ data class WifiOrBleConfig(
 /**
  * Reaches a device over Wi-Fi first and over BLE when Wi-Fi can't.
  *
- * - With an address and a BLE id: Wi-Fi is tried; after [WifiOrBleConfig.wifiAttemptsBeforeBle] failed attempts in a
- *   row, BLE connects. Wi-Fi keeps retrying meanwhile, and BLE is dropped as soon as Wi-Fi connects (the board only
- *   accepts one BLE connection, so it isn't held longer than needed).
+ * - With an address and a BLE id: Wi-Fi is tried; BLE connects as soon as a scan sees the board ([onBleSeenNearby]),
+ *   or after [WifiOrBleConfig.wifiAttemptsBeforeBle] failed Wi-Fi attempts in a row. Wi-Fi keeps retrying meanwhile,
+ *   and BLE is dropped as soon as Wi-Fi connects (the board only accepts one BLE connection, so it isn't held longer
+ *   than needed).
  * - Without an address (paired over BLE, IP not known yet): BLE only.
  * - Without a BLE id: Wi-Fi only.
  *
  * After the board refuses BLE ([ConnectionLink.needsRePairing]), BLE is only tried again on [connect] (e.g. a
  * refresh): every attempt makes the phone ask to pair, so it isn't retried on its own.
+ *
+ * [pause] drops BLE but keeps the [link] (an open device page stays on BLE instead of reloading over Wi-Fi), and
+ * [resume] reconnects BLE right away when it was in use, instead of waiting for Wi-Fi to fail again.
  *
  * Over BLE, the device's state and info come from `GET /json/si` once connected; after that, the board's SI pushes
  * carry both, like the Wi-Fi WebSocket.
@@ -104,6 +108,7 @@ class WifiOrBleConnection(
     private val lock = SynchronizedObject()
     private var bleJob: Job? = null
     private var isPaused = false
+    private var resumeOverBle = false
     private var isDestroyed = false
 
     private val bleStatus = MutableStateFlow(WebsocketStatus.DISCONNECTED)
@@ -150,15 +155,21 @@ class WifiOrBleConnection(
     }
 
     override fun pause() {
-        synchronized(lock) { isPaused = true }
+        synchronized(lock) {
+            isPaused = true
+            resumeOverBle = bleJob?.isActive == true // connected or connecting over BLE
+        }
         wifi?.pause()
         stopBle()
     }
 
     override fun resume() {
-        synchronized(lock) { isPaused = false }
-        wifi?.resume()
-        if (wifi == null) startBle(automatic = true)
+        val overBle = synchronized(lock) {
+            isPaused = false
+            resumeOverBle.also { resumeOverBle = false }
+        }
+        wifi?.resume() // Wi-Fi is tried meanwhile: BLE is dropped again as soon as it connects
+        if (wifi == null || overBle) startBle(automatic = true)
     }
 
     override fun destroy() {
@@ -174,6 +185,12 @@ class WifiOrBleConnection(
             return ble.writeSi(json.encodeToString(State.serializer(), state))
         }
         return wifi?.sendState(state) ?: false
+    }
+
+    /** Started alongside Wi-Fi, which still wins: a board out of range isn't tried (an attempt takes ~30 s to fail). */
+    override fun onBleSeenNearby() {
+        if (wifi?.status?.value == WebsocketStatus.CONNECTED) return
+        startBle(automatic = true)
     }
 
     override suspend fun requestOverBle(line: String, timeout: Duration): BleMessage? {
@@ -224,7 +241,9 @@ class WifiOrBleConnection(
             }
         } finally {
             bleStatus.value = WebsocketStatus.DISCONNECTED
-            _link.update { ConnectionLink(needsRePairing = it.needsRePairing) }
+            // While paused, the link stays as it was: resume() reconnects BLE right away
+            val paused = synchronized(lock) { isPaused }
+            if (!paused) _link.update { ConnectionLink(needsRePairing = it.needsRePairing) }
         }
     }
 

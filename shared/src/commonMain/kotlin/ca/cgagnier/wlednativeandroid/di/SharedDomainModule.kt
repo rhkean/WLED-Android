@@ -21,7 +21,11 @@ internal val sharedDomainModule: Module
         singleOf(::AddressValidator)
         single { DeviceFirstContactService(get(), get(), get()) }
         single<PairedBleBoardStore> { DevicePairedBleBoardStore(get(), get()) }
-        single { NearbyBleBoards(get(), get(), get(), get(), get()) }
+        single {
+            NearbyBleBoards(get(), get(), get(), get(), get()) { bleId ->
+                get<DeviceConnectionManager>().onBleSeenNearby(bleId)
+            }
+        }
         single { ReleaseService(get(), get(), get(IO_DISPATCHER)) }
         singleOf(::DeviceUpdateManager)
         single<UpdateTagResolver> { get<DeviceUpdateManager>() }

@@ -111,6 +111,15 @@ class DeviceConnectionManagerBleTest {
     }
 
     @Test
+    fun aBoardSeenNearbyReachesTheDevicesConnection() = runTest {
+        val manager = managing(Device(macAddress = MAC, address = ADDRESS, bleId = BLE_ID))
+
+        manager.onBleSeenNearby(BLE_ID)
+
+        assertEquals(1, factory.createdConnections.getValue(ADDRESS).bleSeenNearbyCount)
+    }
+
+    @Test
     fun requestsOverBleForAnUnknownDeviceGetNoAnswer() = runTest {
         val manager = managing(Device(macAddress = MAC, address = ADDRESS, bleId = BLE_ID))
 

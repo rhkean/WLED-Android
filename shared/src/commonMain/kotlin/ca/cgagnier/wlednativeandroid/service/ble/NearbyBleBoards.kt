@@ -81,6 +81,7 @@ interface PairedBleBoardStore {
 
 /**
  * Boards found by BLE scans that aren't paired yet, and pairing them on request.
+ * Paired boards seen by a scan are reported to [onPairedBoardSeen] instead (e.g. to connect them over BLE).
  *
  * A board leaves the list when pairing is attempted (saved on success, discarded on failure) or when two
  * full scans in a row don't see it, and is added again the next time a scan sees it. Nothing here is persisted:
@@ -92,6 +93,7 @@ class NearbyBleBoards(
     private val store: PairedBleBoardStore,
     private val json: Json,
     private val scope: CoroutineScope,
+    private val onPairedBoardSeen: (bleId: String) -> Unit = {},
 ) {
     private val _boards = MutableStateFlow<Map<String, NearbyBleBoard>>(emptyMap())
 
@@ -140,7 +142,10 @@ class NearbyBleBoards(
     fun startScanRound(seconds: Int): BleScanRound = startScanRound(seconds.seconds)
 
     private suspend fun onAdvertisement(advertisement: BleAdvertisement) {
-        if (store.isPaired(advertisement.bleId)) return
+        if (store.isPaired(advertisement.bleId)) {
+            onPairedBoardSeen(advertisement.bleId)
+            return
+        }
         _boards.update { boards ->
             val known = boards[advertisement.bleId]
             val board = known?.copy(rssi = advertisement.rssi, name = advertisement.name ?: known.name, missedScans = 0)

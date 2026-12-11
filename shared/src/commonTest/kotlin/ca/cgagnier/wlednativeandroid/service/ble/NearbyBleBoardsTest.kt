@@ -24,6 +24,7 @@ class NearbyBleBoardsTest {
     private val connection = FakeBleConnection(bleId = BLE_ID, answers = mapOf("GET /json/info" to infoMessage()))
     private val savedBoards = mutableMapOf<String, Info>()
     private var pairedIds = setOf<String>()
+    private val pairedSeen = mutableListOf<String>()
 
     private val store = object : PairedBleBoardStore {
         override suspend fun isPaired(bleId: String) = bleId in pairedIds
@@ -41,6 +42,7 @@ class NearbyBleBoardsTest {
         store = store,
         json = defaultJson,
         scope = backgroundScope,
+        onPairedBoardSeen = { pairedSeen += it },
     )
 
     private suspend fun TestScope.scanning(): NearbyBleBoards = nearby().also { boards ->
@@ -70,6 +72,25 @@ class NearbyBleBoardsTest {
         found()
 
         assertTrue(boards.boards.value.isEmpty())
+    }
+
+    @Test
+    fun pairedBoardSeenIsReported() = runTest {
+        pairedIds = setOf(BLE_ID)
+        scanning()
+
+        found()
+
+        assertEquals(listOf(BLE_ID), pairedSeen)
+    }
+
+    @Test
+    fun unpairedBoardSeenIsNotReportedAsPaired() = runTest {
+        scanning()
+
+        found()
+
+        assertTrue(pairedSeen.isEmpty())
     }
 
     @Test

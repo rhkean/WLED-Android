@@ -29,6 +29,9 @@ interface DeviceConnection {
     fun destroy()
     suspend fun sendState(state: State): Boolean
 
+    /** A BLE scan saw the device's board advertising: it is in range (only a device paired over BLE uses it). */
+    fun onBleSeenNearby() = Unit
+
     /**
      * Sends a request line such as `GET /json/eff` over BLE and waits for the answer (see [BleConnection.request]).
      *

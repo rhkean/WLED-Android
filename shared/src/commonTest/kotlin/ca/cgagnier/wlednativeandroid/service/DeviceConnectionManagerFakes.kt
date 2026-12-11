@@ -92,6 +92,7 @@ internal class FakeDeviceConnection(val address: String) : DeviceConnection {
     val sentStates = mutableListOf<State>()
     var bleAnswer: BleMessage? = null
     val bleRequests = mutableListOf<String>()
+    var bleSeenNearbyCount = 0
 
     override fun connect() {
         connectCallCount++
@@ -117,6 +118,10 @@ internal class FakeDeviceConnection(val address: String) : DeviceConnection {
     override suspend fun sendState(state: State): Boolean {
         sentStates.add(state)
         return sendStateDeferred?.await() ?: sendStateResult
+    }
+
+    override fun onBleSeenNearby() {
+        bleSeenNearbyCount++
     }
 
     override suspend fun requestOverBle(line: String, timeout: Duration): BleMessage? {

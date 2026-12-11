@@ -624,6 +624,17 @@ class DeviceConnectionManager(
     }
 
     /**
+     * A BLE scan saw the board with [bleId]: passed to its device's connection
+     * ([DeviceConnection.onBleSeenNearby]).
+     */
+    fun onBleSeenNearby(bleId: String) {
+        val connection = synchronized(lock) {
+            sessions.values.firstOrNull { it.bleId.equals(bleId, ignoreCase = true) }?.connection
+        } ?: return
+        connection.onBleSeenNearby()
+    }
+
+    /**
      * Sends a request line to a device over BLE (see [DeviceConnection.requestOverBle]), e.g. for its web page.
      *
      * @param mac The device's MAC address ([Device.macAddress]).
