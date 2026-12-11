@@ -4,7 +4,8 @@ package ca.cgagnier.wlednativeandroid.service.ble
  * Constants of the WLED BLE usermod protocol (firmware `usermods/BLE/`, `ble_characteristics.h`).
  *
  * The board offers two characteristics, both Write (encrypted) + Notify:
- * - **State**: write a `/json/state` patch; the current state is notified after `{"v":true}` and after every change.
+ * - **SI**: the `/ws` equivalent. Write a state patch (like `POST /json/si`); state + info (`{"state","info"}`, as
+ *   `GET /json/si` returns) are notified after `{"v":true}` and after every change.
  * - **Request**: write `GET <path>`; the answer is notified.
  *
  * Every answer or push is one message, split into notifications (chunks):
@@ -15,7 +16,7 @@ package ca.cgagnier.wlednativeandroid.service.ble
  */
 object BleProtocol {
     const val SERVICE_UUID = "47c08578-33a2-490b-b15c-2917f9874268"
-    const val STATE_CHARACTERISTIC_UUID = "47c08578-33a2-490b-b15c-2917f9874b04"
+    const val SI_CHARACTERISTIC_UUID = "47c08578-33a2-490b-b15c-2917f9874b04"
     const val REQUEST_CHARACTERISTIC_UUID = "47c08578-33a2-490b-b15c-2917f9874b05"
 
     /** MTU to request on Android after every connect; the link falls back to 23 otherwise. */
@@ -33,8 +34,8 @@ object BleProtocol {
     /** Upper bound for a declared body length; anything larger is treated as corrupt. */
     const val MAX_MESSAGE_LENGTH = 1024 * 1024
 
-    /** Writing this to State asks for the current state. */
-    const val STATE_REQUEST = """{"v":true}"""
+    /** Writing this to SI asks for the current state and info. */
+    const val SI_REQUEST = """{"v":true}"""
 
     const val STATUS_OK = 200
     const val STATUS_BAD_REQUEST = 400

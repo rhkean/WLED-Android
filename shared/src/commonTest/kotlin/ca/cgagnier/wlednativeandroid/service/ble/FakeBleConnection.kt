@@ -25,13 +25,13 @@ internal class FakeBleConnection(
         return connectResult
     }
 
-    override val stateMessages = MutableSharedFlow<BleMessage>()
+    override val siMessages = MutableSharedFlow<BleMessage>()
     var rssi: Int? = -62
-    val writtenStates = mutableListOf<String>()
+    val writtenSi = mutableListOf<String>()
 
-    override suspend fun writeState(json: String): Boolean {
+    override suspend fun writeSi(json: String): Boolean {
         if (status.value != BleStatus.CONNECTED) return false
-        writtenStates += json
+        writtenSi += json
         return true
     }
 

@@ -138,22 +138,17 @@ class WifiOrBleConnectionTest {
     }
 
     @Test
-    fun blePushesAreCombinedWithTheInfo() = runTest {
+    fun blePushesCarryStateAndInfo() = runTest {
         val connection = connectedOverBle()
         val received = mutableListOf<DeviceStateInfo>()
         backgroundScope.launch { connection.incomingStateInfo.toList(received) }
         runCurrent()
-        val pushed = State(isOn = false, brightness = 20)
+        val pushed = DeviceStateInfo.createMock(name = "Porch", version = "0.15.0", brightness = 20)
 
-        ble.stateMessages.emit(
-            BleMessage(
-                BleProtocol.STATUS_OK,
-                defaultJson.encodeToString(State.serializer(), pushed).encodeToByteArray(),
-            ),
-        )
+        ble.siMessages.emit(BleMessage(BleProtocol.STATUS_OK, encode(pushed).encodeToByteArray()))
         runCurrent()
 
-        assertEquals(listOf(DeviceStateInfo(pushed, stateInfo.info)), received)
+        assertEquals(listOf(pushed), received)
     }
 
     @Test
@@ -185,7 +180,7 @@ class WifiOrBleConnectionTest {
         val connection = connectedOverBle()
 
         assertTrue(connection.sendState(State(isOn = true)))
-        assertEquals(listOf("""{"on":true}"""), ble.writtenStates)
+        assertEquals(listOf("""{"on":true}"""), ble.writtenSi)
     }
 
     @Test

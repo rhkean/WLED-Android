@@ -21,7 +21,7 @@ enum class BleStatus {
     DISCONNECTED,
     CONNECTING,
 
-    /** Encrypted, subscribed to State and Request, ready to use. */
+    /** Encrypted, subscribed to SI and Request, ready to use. */
     CONNECTED,
 
     /**
@@ -49,12 +49,15 @@ interface BleConnection {
 
     val status: StateFlow<BleStatus>
 
-    /** Complete State messages: the answer to [BleProtocol.STATE_REQUEST] and a push after every change. */
-    val stateMessages: SharedFlow<BleMessage>
+    /**
+     * Complete SI messages (`{"state","info"}`): the answer to [BleProtocol.SI_REQUEST] and a push after every
+     * change.
+     */
+    val siMessages: SharedFlow<BleMessage>
 
     /**
-     * Connects, requests [BleProtocol.PREFERRED_MTU] (Android), subscribes to State and Request, then writes
-     * [BleProtocol.STATE_REQUEST] so the current state arrives on [stateMessages].
+     * Connects, requests [BleProtocol.PREFERRED_MTU] (Android), subscribes to SI and Request, then writes
+     * [BleProtocol.SI_REQUEST] so the current state and info arrive on [siMessages].
      * The first time, subscribing makes the phone pair (the board must be in its pairing window).
      *
      * @return the resulting status: [BleStatus.CONNECTED], [BleStatus.NOT_PAIRED] or [BleStatus.DISCONNECTED].
@@ -62,7 +65,7 @@ interface BleConnection {
     suspend fun connect(): BleStatus
 
     /** Writes a `/json/state` patch (at most [BleProtocol.MAX_WRITE_LENGTH] bytes). Returns false if not sent. */
-    suspend fun writeState(json: String): Boolean
+    suspend fun writeSi(json: String): Boolean
 
     /**
      * Writes a request line such as `GET /json/info` and waits for its answer.

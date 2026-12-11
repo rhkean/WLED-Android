@@ -47,8 +47,8 @@ internal class WledBleConnection(
     private val _status = MutableStateFlow(BleStatus.DISCONNECTED)
     override val status: StateFlow<BleStatus> = _status.asStateFlow()
 
-    private val _stateMessages = MutableSharedFlow<BleMessage>(extraBufferCapacity = STATE_BUFFER)
-    override val stateMessages: SharedFlow<BleMessage> = _stateMessages.asSharedFlow()
+    private val _siMessages = MutableSharedFlow<BleMessage>(extraBufferCapacity = SI_BUFFER)
+    override val siMessages: SharedFlow<BleMessage> = _siMessages.asSharedFlow()
 
     private val connectMutex = Mutex()
     private val requestMutex = Mutex()
@@ -91,14 +91,14 @@ internal class WledBleConnection(
         null
     }
 
-    /** Starts the notification readers, connects, then asks for the current state. False on timeout. */
+    /** Starts the notification readers, connects, then asks for the current state and info. False on timeout. */
     private suspend fun open(session: Session): Boolean {
         val sessionScope = CoroutineScope(scope.coroutineContext + session.job)
-        val stateSubscribed = CompletableDeferred<Unit>()
+        val siSubscribed = CompletableDeferred<Unit>()
         val requestSubscribed = CompletableDeferred<Unit>()
         sessionScope.launch {
-            readMessages(session, BleProtocol.STATE_CHARACTERISTIC_UUID, stateSubscribed) {
-                _stateMessages.emit(it)
+            readMessages(session, BleProtocol.SI_CHARACTERISTIC_UUID, siSubscribed) {
+                _siMessages.emit(it)
             }
         }
         sessionScope.launch {
@@ -108,14 +108,14 @@ internal class WledBleConnection(
         }
         val connected = withTimeoutOrNull(connectTimeout) {
             session.link.connect()
-            stateSubscribed.await()
+            siSubscribed.await()
             requestSubscribed.await()
         } != null
         if (!connected) {
             logger.w { "Connecting to $bleId timed out" }
             return false
         }
-        session.link.write(BleProtocol.STATE_CHARACTERISTIC_UUID, BleProtocol.STATE_REQUEST.encodeToByteArray())
+        session.link.write(BleProtocol.SI_CHARACTERISTIC_UUID, BleProtocol.SI_REQUEST.encodeToByteArray())
         return true
     }
 
@@ -160,7 +160,7 @@ internal class WledBleConnection(
         }
     }
 
-    override suspend fun writeState(json: String): Boolean = write(BleProtocol.STATE_CHARACTERISTIC_UUID, json)
+    override suspend fun writeSi(json: String): Boolean = write(BleProtocol.SI_CHARACTERISTIC_UUID, json)
 
     override suspend fun request(line: String, timeout: Duration): BleMessage? = requestMutex.withLock {
         val current = session ?: return null
@@ -214,6 +214,6 @@ internal class WledBleConnection(
 
     companion object {
         val DEFAULT_CONNECT_TIMEOUT: Duration = 30.seconds
-        private const val STATE_BUFFER = 8
+        private const val SI_BUFFER = 8
     }
 }

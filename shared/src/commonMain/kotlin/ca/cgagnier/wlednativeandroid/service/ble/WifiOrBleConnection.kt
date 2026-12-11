@@ -1,7 +1,6 @@
 package ca.cgagnier.wlednativeandroid.service.ble
 
 import ca.cgagnier.wlednativeandroid.model.wledapi.DeviceStateInfo
-import ca.cgagnier.wlednativeandroid.model.wledapi.Info
 import ca.cgagnier.wlednativeandroid.model.wledapi.State
 import ca.cgagnier.wlednativeandroid.service.websocket.ConnectionLink
 import ca.cgagnier.wlednativeandroid.service.websocket.DeviceConnection
@@ -85,8 +84,8 @@ data class WifiOrBleConfig(
  * After the board refuses BLE ([ConnectionLink.needsRePairing]), BLE is only tried again on [connect] (e.g. a
  * refresh): every attempt makes the phone ask to pair, so it isn't retried on its own.
  *
- * Over BLE, the device's state and info come from `GET /json/si` once connected; the board's state pushes carry the
- * state only, so they are combined with that info.
+ * Over BLE, the device's state and info come from `GET /json/si` once connected; after that, the board's SI pushes
+ * carry both, like the Wi-Fi WebSocket.
  *
  * @param wifi The Wi-Fi connection, or null when the device has no address.
  * @param ble The BLE connection, or null when the device was never paired over BLE.
@@ -172,7 +171,7 @@ class WifiOrBleConnection(
     override suspend fun sendState(state: State): Boolean {
         if (wifi != null && wifi.status.value == WebsocketStatus.CONNECTED) return wifi.sendState(state)
         if (ble != null && bleStatus.value == WebsocketStatus.CONNECTED) {
-            return ble.writeState(json.encodeToString(State.serializer(), state))
+            return ble.writeSi(json.encodeToString(State.serializer(), state))
         }
         return wifi?.sendState(state) ?: false
     }
@@ -225,13 +224,12 @@ class WifiOrBleConnection(
     }
 
     private suspend fun serveBle(connection: BleConnection) = coroutineScope {
-        val info = MutableStateFlow<Info?>(null)
+        // Pushes count once the state and info below went out (with the BLE link set): ignored before that
+        val ready = MutableStateFlow(false)
         val pushes = launch {
-            connection.stateMessages.collect { message ->
-                val currentInfo = info.value ?: return@collect
-                decodeOrNull(message, State.serializer())?.let {
-                    _incomingStateInfo.emit(DeviceStateInfo(it, currentInfo))
-                }
+            connection.siMessages.collect { message ->
+                if (!ready.value) return@collect
+                decodeOrNull(message, DeviceStateInfo.serializer())?.let { _incomingStateInfo.emit(it) }
             }
         }
         val stateInfo = connection.request(STATE_INFO_REQUEST)?.let { decodeOrNull(it, DeviceStateInfo.serializer()) }
@@ -241,11 +239,11 @@ class WifiOrBleConnection(
             withContext(NonCancellable) { connection.disconnect() }
             return@coroutineScope
         }
-        info.value = stateInfo.info
         // Before the state: whoever receives it can tell it came over BLE
         _link.value = ConnectionLink(transport = DeviceTransport.BLE, bleRssi = connection.rssi())
         bleStatus.value = WebsocketStatus.CONNECTED
         _incomingStateInfo.emit(stateInfo)
+        ready.value = true
         val signal = launch {
             while (true) {
                 delay(config.rssiInterval)

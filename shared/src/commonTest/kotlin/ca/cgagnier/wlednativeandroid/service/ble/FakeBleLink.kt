@@ -26,7 +26,7 @@ internal class FakeBleLink : BleLink {
         private set
 
     private val notifications = mapOf(
-        BleProtocol.STATE_CHARACTERISTIC_UUID to MutableSharedFlow<ByteArray>(),
+        BleProtocol.SI_CHARACTERISTIC_UUID to MutableSharedFlow<ByteArray>(),
         BleProtocol.REQUEST_CHARACTERISTIC_UUID to MutableSharedFlow<ByteArray>(),
     )
 

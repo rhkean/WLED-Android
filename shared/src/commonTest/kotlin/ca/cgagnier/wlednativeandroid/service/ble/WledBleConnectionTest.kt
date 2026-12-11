@@ -59,7 +59,7 @@ class WledBleConnectionTest {
     fun connectAsksForTheCurrentState() = runTest {
         connected()
 
-        assertEquals(listOf(BleProtocol.STATE_CHARACTERISTIC_UUID to BleProtocol.STATE_REQUEST), link.writes)
+        assertEquals(listOf(BleProtocol.SI_CHARACTERISTIC_UUID to BleProtocol.SI_REQUEST), link.writes)
     }
 
     @Test
@@ -107,13 +107,13 @@ class WledBleConnectionTest {
     }
 
     @Test
-    fun stateNotificationsAreAssembledIntoMessages() = runTest {
+    fun siNotificationsAreAssembledIntoMessages() = runTest {
         val connection = connected()
         val body = """{"on":true,"bri":128}"""
-        val message = async { connection.stateMessages.first() }
+        val message = async { connection.siMessages.first() }
         runCurrent()
 
-        link.notify(BleProtocol.STATE_CHARACTERISTIC_UUID, *boardMessage(body, chunkBody = 8))
+        link.notify(BleProtocol.SI_CHARACTERISTIC_UUID, *boardMessage(body, chunkBody = 8))
 
         assertEquals(body, message.await().bodyText())
     }
@@ -162,32 +162,32 @@ class WledBleConnectionTest {
     }
 
     @Test
-    fun writeStateSendsThePatch() = runTest {
+    fun writeSiSendsThePatch() = runTest {
         val connection = connected()
 
-        assertTrue(connection.writeState("""{"on":false}"""))
-        assertEquals(BleProtocol.STATE_CHARACTERISTIC_UUID to """{"on":false}""", link.writes.last())
+        assertTrue(connection.writeSi("""{"on":false}"""))
+        assertEquals(BleProtocol.SI_CHARACTERISTIC_UUID to """{"on":false}""", link.writes.last())
     }
 
     @Test
-    fun writeStateRefusesPatchesOverTheWriteLimit() = runTest {
+    fun writeSiRefusesPatchesOverTheWriteLimit() = runTest {
         val connection = connected()
 
-        assertFalse(connection.writeState("x".repeat(BleProtocol.MAX_WRITE_LENGTH + 1)))
+        assertFalse(connection.writeSi("x".repeat(BleProtocol.MAX_WRITE_LENGTH + 1)))
         assertEquals(1, link.writes.size) // only the state request from connect()
     }
 
     @Test
-    fun writeStateReturnsFalseWhenTheWriteFails() = runTest {
+    fun writeSiReturnsFalseWhenTheWriteFails() = runTest {
         val connection = connected()
         link.writeFailure = IllegalStateException("GATT error")
 
-        assertFalse(connection.writeState("""{"on":false}"""))
+        assertFalse(connection.writeSi("""{"on":false}"""))
     }
 
     @Test
-    fun writeStateReturnsFalseWhenNotConnected() = runTest {
-        assertFalse(connection(backgroundScope).writeState("""{"on":false}"""))
+    fun writeSiReturnsFalseWhenNotConnected() = runTest {
+        assertFalse(connection(backgroundScope).writeSi("""{"on":false}"""))
     }
 
     @Test
