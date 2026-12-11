@@ -40,6 +40,7 @@ import android.webkit.ValueCallback
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceError
 import android.webkit.WebResourceRequest
+import android.webkit.WebResourceResponse
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.widget.Toast
@@ -91,6 +92,7 @@ import androidx.core.net.toUri
 import androidx.lifecycle.viewmodel.compose.viewModel
 import ca.cgagnier.wlednativeandroid.R
 import ca.cgagnier.wlednativeandroid.model.Device
+import ca.cgagnier.wlednativeandroid.service.DeviceConnectionManager
 import ca.cgagnier.wlednativeandroid.ui.components.LoadingState.Finished
 import ca.cgagnier.wlednativeandroid.ui.components.LoadingState.Loading
 import kotlinx.coroutines.CoroutineScope
@@ -98,7 +100,10 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
+import org.koin.compose.koinInject
+import java.io.ByteArrayInputStream
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -122,6 +127,8 @@ fun DeviceWebView(
 ) {
     Log.i(TAG, "composing webview")
     val webView = webViewViewModel.webView().collectAsState().value
+    val connectionManager: DeviceConnectionManager = koinInject()
+    val pageUrl = rememberDevicePageUrl(device, connectionManager)
     navigator.backQueue = webViewViewModel.backQueue
     var showDownloadCompleteToast by remember { mutableStateOf(false) }
 
@@ -149,7 +156,7 @@ fun DeviceWebView(
     LaunchedEffect(webView, navigator) {
         with(navigator) {
             webView.handleNavigationEvents(state) {
-                webViewViewModel.displayedDevice?.getDeviceUrl()
+                webViewViewModel.displayedPageUrl
             }
         }
     }
@@ -186,22 +193,27 @@ fun DeviceWebView(
 
     client.state = state
     client.navigator = navigator
+    client.blePageLoader = remember(connectionManager, device.macAddress) {
+        BlePageLoader { line -> connectionManager.requestOverBle(device.macAddress, line, BLE_PAGE_TIMEOUT) }
+    }
     chromeClient.state = state
     chromeClient.onShowFileChooserCallback = rememberFileChooserCallback(webViewViewModel)
 
     fun resetWebview() {
         webView.loadUrl("about:blank")
         navigator.reset()
-        Log.i(TAG, "Navigating to ${device.getDeviceUrl()}")
+        Log.i(TAG, "Navigating to $pageUrl")
         state.loadingState = Loading(0.0f)
         state.isError = false
         state.lastLoadedUrl = null
-        navigator.loadUrl(device.getDeviceUrl())
+        navigator.loadUrl(pageUrl)
     }
 
-    if (webViewViewModel.displayedDevice == null || webViewViewModel.displayedDevice?.address != device.address) {
+    // A new device, a new address, or the link switched between Wi-Fi and BLE
+    if (webViewViewModel.displayedDevice == null || webViewViewModel.displayedPageUrl != pageUrl) {
         webViewViewModel.displayedDevice = device
-        Log.i(TAG, "Device changed, resetting")
+        webViewViewModel.displayedPageUrl = pageUrl
+        Log.i(TAG, "Device or page address changed, resetting")
         resetWebview()
     }
 
@@ -316,6 +328,32 @@ class CustomWebViewClient : WebViewClient() {
         internal set
     lateinit var navigator: WebViewNavigator
         internal set
+
+    /** Answers the requests of the device page over BLE ([blePageUrl]); read on the web view's loading thread. */
+    @Volatile
+    var blePageLoader: BlePageLoader? = null
+        internal set
+
+    /**
+     * Answers the requests of a page loaded over BLE ([isBlePageHost]); everything else loads as usual (null).
+     * Called on a background thread, so waiting for the board's answer here doesn't block the UI.
+     */
+    override fun shouldInterceptRequest(view: WebView?, request: WebResourceRequest?): WebResourceResponse? {
+        val url = request?.url ?: return null
+        if (!isBlePageHost(url.host)) return null
+        val loader = blePageLoader ?: return null
+        val path = (url.encodedPath?.takeIf { it.isNotEmpty() } ?: "/") + (url.encodedQuery?.let { "?$it" } ?: "")
+        val response = runBlocking { loader.load(request.method, path) }
+        Log.d(TAG, "BLE ${request.method} $path: ${response.status}, ${response.body.size} B")
+        return WebResourceResponse(
+            response.mimeType,
+            response.charset,
+            response.status,
+            response.reasonPhrase,
+            emptyMap(),
+            ByteArrayInputStream(response.body),
+        )
+    }
 
     override fun onPageStarted(view: WebView, url: String?, favicon: Bitmap?) {
         super.onPageStarted(view, url, favicon)

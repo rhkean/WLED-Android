@@ -4,3 +4,4 @@ Reach boards running the WLED BLE usermod even when Wi-Fi can't. Turn on Bluetoo
 ### Other Improvements
 - Devices paired over Bluetooth learn their IP address from the board, so Wi-Fi is tried at the right address.
 - A device whose board no longer recognizes this phone is marked as needing re-pairing.
+- A device's page also opens over Bluetooth when Wi-Fi can't reach it (needs a board whose BLE usermod serves the page).

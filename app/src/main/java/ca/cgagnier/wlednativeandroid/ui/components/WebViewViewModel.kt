@@ -18,6 +18,9 @@ class WebViewViewModel(private val webViewHolder: WebViewHolder) : ViewModel() {
     val backQueue = ArrayDeque<String>(5)
     var displayedDevice: Device? = null
 
+    /** The address loaded for [displayedDevice]: Wi-Fi, or [blePageUrl] over BLE ([rememberDevicePageUrl]). */
+    var displayedPageUrl: String? = null
+
     private var filePathCallback: ValueCallback<Array<Uri>>? = null
 
     var firstLoad: Boolean
