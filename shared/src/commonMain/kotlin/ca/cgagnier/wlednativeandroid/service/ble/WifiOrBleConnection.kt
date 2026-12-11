@@ -176,6 +176,11 @@ class WifiOrBleConnection(
         return wifi?.sendState(state) ?: false
     }
 
+    override suspend fun requestOverBle(line: String, timeout: Duration): BleMessage? {
+        if (ble == null || bleStatus.value != WebsocketStatus.CONNECTED) return null
+        return ble.request(line, timeout)
+    }
+
     /** @param automatic Not asked for by [connect]: skipped while the board needs pairing again. */
     private fun startBle(automatic: Boolean = false) {
         val connection = ble ?: return

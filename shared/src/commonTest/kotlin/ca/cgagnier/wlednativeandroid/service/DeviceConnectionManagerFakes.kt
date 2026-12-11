@@ -5,6 +5,7 @@ import ca.cgagnier.wlednativeandroid.model.Device
 import ca.cgagnier.wlednativeandroid.model.wledapi.DeviceStateInfo
 import ca.cgagnier.wlednativeandroid.model.wledapi.State
 import ca.cgagnier.wlednativeandroid.repository.DeviceStore
+import ca.cgagnier.wlednativeandroid.service.ble.BleMessage
 import ca.cgagnier.wlednativeandroid.service.update.RepositoryIdResolver
 import ca.cgagnier.wlednativeandroid.service.update.UpdateTagResolver
 import ca.cgagnier.wlednativeandroid.service.websocket.ConnectionLink
@@ -26,6 +27,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.job
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
+import kotlin.time.Duration
 
 // Fakes shared by the DeviceConnectionManager tests
 
@@ -88,6 +90,8 @@ internal class FakeDeviceConnection(val address: String) : DeviceConnection {
     var sendStateDeferred: CompletableDeferred<Boolean>? = null
     var onConnect: (() -> Unit)? = null
     val sentStates = mutableListOf<State>()
+    var bleAnswer: BleMessage? = null
+    val bleRequests = mutableListOf<String>()
 
     override fun connect() {
         connectCallCount++
@@ -113,6 +117,11 @@ internal class FakeDeviceConnection(val address: String) : DeviceConnection {
     override suspend fun sendState(state: State): Boolean {
         sentStates.add(state)
         return sendStateDeferred?.await() ?: sendStateResult
+    }
+
+    override suspend fun requestOverBle(line: String, timeout: Duration): BleMessage? {
+        bleRequests += line
+        return bleAnswer
     }
 
     fun emitStateInfo(stateInfo: DeviceStateInfo) {

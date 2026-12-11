@@ -2,11 +2,14 @@ package ca.cgagnier.wlednativeandroid.service.websocket
 
 import ca.cgagnier.wlednativeandroid.model.wledapi.DeviceStateInfo
 import ca.cgagnier.wlednativeandroid.model.wledapi.State
+import ca.cgagnier.wlednativeandroid.service.ble.BleConnection
+import ca.cgagnier.wlednativeandroid.service.ble.BleMessage
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlin.time.Duration
 
 /**
  * Contract representing an active or managed real-time connection to a WLED device.
@@ -25,6 +28,14 @@ interface DeviceConnection {
     fun resume()
     fun destroy()
     suspend fun sendState(state: State): Boolean
+
+    /**
+     * Sends a request line such as `GET /json/eff` over BLE and waits for the answer (see [BleConnection.request]).
+     *
+     * @return the answer, or null when the device isn't connected over BLE right now (always null without BLE).
+     */
+    suspend fun requestOverBle(line: String, timeout: Duration = BleConnection.DEFAULT_REQUEST_TIMEOUT): BleMessage? =
+        null
 }
 
 /** The way the app talks to a device. */

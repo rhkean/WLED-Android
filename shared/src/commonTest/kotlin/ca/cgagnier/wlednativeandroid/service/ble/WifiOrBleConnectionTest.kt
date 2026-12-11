@@ -21,6 +21,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertIs
+import kotlin.test.assertNull
 import kotlin.test.assertSame
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.seconds
@@ -149,6 +150,20 @@ class WifiOrBleConnectionTest {
         runCurrent()
 
         assertEquals(listOf(pushed), received)
+    }
+
+    @Test
+    fun overBleRequestsGoToTheBoard() = runTest {
+        val connection = connectedOverBle()
+
+        assertEquals(encode(stateInfo), connection.requestOverBle("GET /json/si")?.bodyText())
+    }
+
+    @Test
+    fun withoutBleConnectedRequestsOverBleGetNoAnswer() = runTest {
+        val connection = connection()
+
+        assertNull(connection.requestOverBle("GET /json/si"))
     }
 
     @Test

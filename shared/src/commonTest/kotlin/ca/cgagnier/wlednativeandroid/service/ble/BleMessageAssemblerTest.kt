@@ -8,9 +8,10 @@ class BleMessageAssemblerTest {
 
     private val assembler = BleMessageAssembler()
 
-    private fun first(status: Int, length: Int, body: String, last: Boolean = false): ByteArray {
+    private fun first(status: Int, length: Int, body: String, last: Boolean = false, meta: Boolean = false): ByteArray {
         val lastFlag = if (last) BleProtocol.FLAG_LAST else 0
-        val flags = BleProtocol.FLAG_FIRST or lastFlag
+        val metaFlag = if (meta) BleProtocol.FLAG_META else 0
+        val flags = BleProtocol.FLAG_FIRST or lastFlag or metaFlag
         val header = byteArrayOf(
             flags.toByte(),
             status.toByte(),
@@ -27,6 +28,12 @@ class BleMessageAssemblerTest {
         byteArrayOf((if (last) BleProtocol.FLAG_LAST else 0).toByte()) + body.encodeToByteArray()
 
     private fun ChunkResult.message(): BleMessage = assertIs<ChunkResult.Complete>(this).message
+
+    /** A whole message in one chunk, with the header lines flag. */
+    private fun withHeaderLines(status: Int, body: String): ChunkResult =
+        assembler.accept(first(status, body.encodeToByteArray().size, body, last = true, meta = true))
+
+    private val page = "ETag: 1796845043-00-0000\nContent-Type: text/html\nContent-Encoding: gzip\n\n<html>"
 
     @Test
     fun `single chunk message completes with status and body`() {
@@ -111,5 +118,40 @@ class BleMessageAssemblerTest {
     @Test
     fun `empty notification is ignored`() {
         assertEquals(ChunkResult.Ignored(IgnoreReason.EMPTY), assembler.accept(ByteArray(0)))
+    }
+
+    @Test
+    fun `header lines become headers with lower-case names`() {
+        assertEquals(
+            mapOf("etag" to "1796845043-00-0000", "content-type" to "text/html", "content-encoding" to "gzip"),
+            withHeaderLines(200, page).message().headers,
+        )
+    }
+
+    @Test
+    fun `header lines are not part of the body`() {
+        assertEquals("<html>", withHeaderLines(200, page).message().bodyText())
+    }
+
+    @Test
+    fun `not modified answer has headers and an empty body`() {
+        assertEquals(0, withHeaderLines(304, "ETag: 1796845043-00-0000\n\n").message().body.size)
+    }
+
+    @Test
+    fun `without the header lines flag the body is kept whole`() {
+        assertEquals(page, assembler.accept(first(200, page.length, page, last = true)).message().bodyText())
+    }
+
+    @Test
+    fun `header lines without the ending empty line are rejected`() {
+        assertEquals(ChunkResult.Ignored(IgnoreReason.BAD_HEADER_LINES), withHeaderLines(200, "ETag: 1\n"))
+    }
+
+    @Test
+    fun `header lines flag does not carry over to the next message`() {
+        withHeaderLines(200, page)
+
+        assertEquals(page, assembler.accept(first(200, page.length, page, last = true)).message().bodyText())
     }
 }

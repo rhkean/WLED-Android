@@ -7,6 +7,8 @@ import ca.cgagnier.wlednativeandroid.model.wledapi.DeviceStateInfo
 import ca.cgagnier.wlednativeandroid.model.wledapi.State
 import ca.cgagnier.wlednativeandroid.repository.DeviceStore
 import ca.cgagnier.wlednativeandroid.repository.RepositoryDao
+import ca.cgagnier.wlednativeandroid.service.ble.BleConnection
+import ca.cgagnier.wlednativeandroid.service.ble.BleMessage
 import ca.cgagnier.wlednativeandroid.service.update.RepositoryIdResolver
 import ca.cgagnier.wlednativeandroid.service.update.UpdateTagResolver
 import ca.cgagnier.wlednativeandroid.service.update.explicitRepository
@@ -38,6 +40,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlin.time.Duration
 
 private const val TAG = "DeviceConnectionManager"
 private val logger = Logger.withTag(TAG)
@@ -618,6 +621,21 @@ class DeviceConnectionManager(
         }
         connection?.destroy()
         store.delete(device)
+    }
+
+    /**
+     * Sends a request line to a device over BLE (see [DeviceConnection.requestOverBle]), e.g. for its web page.
+     *
+     * @param mac The device's MAC address ([Device.macAddress]).
+     * @return the answer, or null when the device isn't known or isn't connected over BLE right now.
+     */
+    suspend fun requestOverBle(
+        mac: String,
+        line: String,
+        timeout: Duration = BleConnection.DEFAULT_REQUEST_TIMEOUT,
+    ): BleMessage? {
+        val connection = synchronized(lock) { sessions[mac]?.connection } ?: return null
+        return connection.requestOverBle(line, timeout)
     }
 
     /**

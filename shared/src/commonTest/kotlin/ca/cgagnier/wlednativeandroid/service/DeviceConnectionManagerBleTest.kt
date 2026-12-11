@@ -2,6 +2,8 @@ package ca.cgagnier.wlednativeandroid.service
 
 import ca.cgagnier.wlednativeandroid.model.Device
 import ca.cgagnier.wlednativeandroid.model.wledapi.DeviceStateInfo
+import ca.cgagnier.wlednativeandroid.service.ble.BleMessage
+import ca.cgagnier.wlednativeandroid.service.ble.BleProtocol
 import ca.cgagnier.wlednativeandroid.service.websocket.ConnectionLink
 import ca.cgagnier.wlednativeandroid.service.websocket.DeviceTransport
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -11,6 +13,7 @@ import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
+import kotlin.test.assertSame
 
 /** How [DeviceConnectionManager] handles devices paired over BLE. */
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -96,6 +99,22 @@ class DeviceConnectionManagerBleTest {
         advanceUntilIdle()
 
         assertNull(store.updatedAddresses[MAC])
+    }
+
+    @Test
+    fun requestsOverBleReachTheDevicesConnection() = runTest {
+        val manager = managing(Device(macAddress = MAC, address = ADDRESS, bleId = BLE_ID))
+        val answer = BleMessage(BleProtocol.STATUS_OK, "{}".encodeToByteArray())
+        factory.createdConnections.getValue(ADDRESS).bleAnswer = answer
+
+        assertSame(answer, manager.requestOverBle(MAC, "GET /json/eff"))
+    }
+
+    @Test
+    fun requestsOverBleForAnUnknownDeviceGetNoAnswer() = runTest {
+        val manager = managing(Device(macAddress = MAC, address = ADDRESS, bleId = BLE_ID))
+
+        assertNull(manager.requestOverBle("001122334455", "GET /json/eff"))
     }
 
     private companion object {

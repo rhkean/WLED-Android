@@ -6,13 +6,15 @@ package ca.cgagnier.wlednativeandroid.service.ble
  * The board offers two characteristics, both Write (encrypted) + Notify:
  * - **SI**: the `/ws` equivalent. Write a state patch (like `POST /json/si`); state + info (`{"state","info"}`, as
  *   `GET /json/si` returns) are notified after `{"v":true}` and after every change.
- * - **Request**: write `GET <path>`; the answer is notified.
+ * - **Request**: write `GET <path>[ <etag>]`; the answer is notified.
  *
  * Every answer or push is one message, split into notifications (chunks):
  * ```
  * first chunk:  [flags][status u16 LE][body length u32 LE][body ...]
  * other chunks: [flags][body ...]
  * ```
+ * With [FLAG_META] on the first chunk, the body starts with header lines (`Name: value\n`, e.g. `ETag`,
+ * `Content-Type`, `Content-Encoding`), ended by an empty line; the declared length includes them.
  */
 object BleProtocol {
     const val SERVICE_UUID = "47c08578-33a2-490b-b15c-2917f9874268"
@@ -28,6 +30,9 @@ object BleProtocol {
     const val FLAG_FIRST = 0x80
     const val FLAG_LAST = 0x40
 
+    /** First chunk only: the body starts with header lines (web pages). */
+    const val FLAG_META = 0x20
+
     /** Flags (1) + status (2) + body length (4). */
     const val FIRST_CHUNK_HEADER_LENGTH = 7
 
@@ -38,6 +43,9 @@ object BleProtocol {
     const val SI_REQUEST = """{"v":true}"""
 
     const val STATUS_OK = 200
+
+    /** The copy with the ETag sent in the request is still current: header lines only, no content. */
+    const val STATUS_NOT_MODIFIED = 304
     const val STATUS_BAD_REQUEST = 400
     const val STATUS_NOT_FOUND = 404
     const val STATUS_METHOD_NOT_ALLOWED = 405

@@ -8,6 +8,7 @@ package ca.cgagnier.wlednativeandroid.service.ble
 class BleMessageAssembler {
 
     private var status = 0
+    private var hasHeaderLines = false
     private var buffer: ByteArray? = null
     private var filled = 0
 
@@ -27,6 +28,7 @@ class BleMessageAssembler {
             val length = readUInt32(chunk, LENGTH_OFFSET)
             if (length > BleProtocol.MAX_MESSAGE_LENGTH) return ChunkResult.Ignored(IgnoreReason.TOO_LONG)
             status = readUInt16(chunk, STATUS_OFFSET)
+            hasHeaderLines = flags and BleProtocol.FLAG_META != 0
             buffer = ByteArray(length.toInt())
             bodyStart = BleProtocol.FIRST_CHUNK_HEADER_LENGTH
         } else {
@@ -46,14 +48,36 @@ class BleMessageAssembler {
         chunk.copyInto(target, destinationOffset = filled, startIndex = bodyStart)
         filled += count
         if (!isLast) return ChunkResult.Incomplete
-        val complete = filled == target.size
-        val message = BleMessage(status, target)
+        val result = when {
+            filled != target.size -> ChunkResult.Ignored(IgnoreReason.LENGTH_MISMATCH)
+            hasHeaderLines -> splitHeaderLines(target)
+            else -> ChunkResult.Complete(BleMessage(status, target))
+        }
         reset()
-        return if (complete) ChunkResult.Complete(message) else ChunkResult.Ignored(IgnoreReason.LENGTH_MISMATCH)
+        return result
     }
+
+    /** `Name: value` lines up to the first empty line become the headers; the rest is the content. */
+    private fun splitHeaderLines(bytes: ByteArray): ChunkResult {
+        val headers = mutableMapOf<String, String>()
+        var lineStart = 0
+        while (true) {
+            val lineEnd = indexOfNewline(bytes, lineStart) ?: return ChunkResult.Ignored(IgnoreReason.BAD_HEADER_LINES)
+            if (lineEnd == lineStart) break
+            val line = bytes.decodeToString(lineStart, lineEnd)
+            val colon = line.indexOf(':')
+            if (colon > 0) headers[line.substring(0, colon).trim().lowercase()] = line.substring(colon + 1).trim()
+            lineStart = lineEnd + 1
+        }
+        return ChunkResult.Complete(BleMessage(status, bytes.copyOfRange(lineStart + 1, bytes.size), headers))
+    }
+
+    private fun indexOfNewline(bytes: ByteArray, from: Int): Int? =
+        (from until bytes.size).firstOrNull { bytes[it] == NEWLINE }
 
     private fun reset() {
         status = 0
+        hasHeaderLines = false
         buffer = null
         filled = 0
     }
@@ -75,6 +99,7 @@ class BleMessageAssembler {
         const val UINT32_BYTES = 4
         const val STATUS_OFFSET = 1
         const val LENGTH_OFFSET = 3
+        const val NEWLINE = '\n'.code.toByte()
     }
 }
 
@@ -105,4 +130,7 @@ enum class IgnoreReason {
 
     /** The chunks added up to more or less than the declared length; the message was discarded. */
     LENGTH_MISMATCH,
+
+    /** Header lines ([BleProtocol.FLAG_META]) without the empty line that ends them; the message was discarded. */
+    BAD_HEADER_LINES,
 }
