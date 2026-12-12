@@ -198,6 +198,7 @@ fun DeviceWebView(
             connectionManager.requestOverBle(device.macAddress, line, BLE_PAGE_TIMEOUT)
         }
     }
+    webViewViewModel.blePageLoader = client.blePageLoader
     chromeClient.state = state
     chromeClient.onShowFileChooserCallback = rememberFileChooserCallback(webViewViewModel)
 
@@ -244,6 +245,7 @@ fun DeviceWebView(
 
                             settings.javaScriptEnabled = true
                             settings.domStorageEnabled = true
+                            webViewViewModel.addBleBridge(this)
                         }
                     }
                     webView
@@ -345,10 +347,8 @@ class CustomWebViewClient : WebViewClient() {
         if (!isBlePageHost(url.host)) return null
         val loader = blePageLoader ?: return null
         val path = (url.encodedPath?.takeIf { it.isNotEmpty() } ?: "/") + (url.encodedQuery?.let { "?$it" } ?: "")
-        val body = request.requestHeaders.entries.firstOrNull {
-            it.key.equals(BLE_BODY_HEADER, ignoreCase = true)
-        }?.value
-        val response = runBlocking { loader.load(request.method, path, body) }
+        // A POST arrives here without its body (405): the page's POSTs go through BlePageBridge instead
+        val response = runBlocking { loader.load(request.method, path) }
         Log.d(TAG, "BLE ${request.method} $path: ${response.status}, ${response.body.size} B")
         return WebResourceResponse(
             response.mimeType,

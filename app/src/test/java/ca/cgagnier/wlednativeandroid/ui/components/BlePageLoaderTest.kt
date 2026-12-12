@@ -79,22 +79,15 @@ class BlePageLoaderTest {
     }
 
     @Test
-    fun `the page gets the bridge script at the start of its head`() = runTest {
-        val response = loader(page).load("GET", "/")
-
-        assertEquals("<html><head>$BLE_BRIDGE_SCRIPT</head></html>", response.body.decodeToString())
-    }
-
-    @Test
-    fun `a state change is applied with its decoded body`() = runTest {
-        loader(json("{}")).load("POST", "/json/si", "%7B%22on%22%3Atrue%7D")
+    fun `a state change is applied with its body`() = runTest {
+        loader(json("{}")).load("POST", "/json/si", """{"on":true}""")
 
         assertEquals(listOf("""{"on":true}"""), applied)
     }
 
     @Test
     fun `a state change is answered with the board's state and info`() = runTest {
-        val response = loader(json("""{"state":{},"info":{}}""")).load("POST", "/json/si", "%7B%7D")
+        val response = loader(json("""{"state":{},"info":{}}""")).load("POST", "/json/si", "{}")
 
         assertEquals("""{"state":{},"info":{"ws":-1}}""", response.body.decodeToString())
     }

@@ -2,13 +2,18 @@ package ca.cgagnier.wlednativeandroid.ui.components
 
 import android.content.Context
 import android.net.Uri
+import android.util.Log
 import android.webkit.ValueCallback
 import android.webkit.WebView
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.viewModelScope
+import androidx.webkit.WebViewCompat
+import androidx.webkit.WebViewFeature
 import ca.cgagnier.wlednativeandroid.WebViewHolder
 import ca.cgagnier.wlednativeandroid.model.Device
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.launch
 
 class WebViewViewModel(private val webViewHolder: WebViewHolder) : ViewModel() {
     constructor(context: Context) : this(WebViewHolder(context))
@@ -22,6 +27,35 @@ class WebViewViewModel(private val webViewHolder: WebViewHolder) : ViewModel() {
     var displayedPageUrl: String? = null
 
     private var filePathCallback: ValueCallback<Array<Uri>>? = null
+
+    /** Answers the BLE page's POSTs ([BlePageBridge]) for the device shown now; set by [DeviceWebView]. */
+    @Volatile
+    var blePageLoader: BlePageLoader? = null
+    private val bleBridge = BlePageBridge()
+
+    /**
+     * Gives pages loaded over BLE (only those: [BLE_BRIDGE_ORIGIN_RULE]) the [BLE_BRIDGE_SCRIPT] and its message
+     * channel. Once per web view. Without support in the phone's web view, the page's POSTs over BLE get 405.
+     */
+    fun addBleBridge(webView: WebView) {
+        val supported = WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER) &&
+            WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)
+        if (!supported) {
+            Log.w(TAG, "This web view can't send the page's POSTs over BLE")
+            return
+        }
+        val origins = setOf(BLE_BRIDGE_ORIGIN_RULE)
+        WebViewCompat.addWebMessageListener(webView, BLE_BRIDGE_NAME, origins) { _, message, _, _, reply ->
+            val text = message.data ?: return@addWebMessageListener
+            // Called on the UI thread: the answer over BLE is waited for in a coroutine, and replied on the UI thread
+            viewModelScope.launch {
+                val answer = bleBridge.answer(text, blePageLoader)
+                Log.d(TAG, "BLE POST ${answer.path}: ${answer.status}, ${answer.size} B")
+                reply.postMessage(answer.text)
+            }
+        }
+        WebViewCompat.addDocumentStartJavaScript(webView, BLE_BRIDGE_SCRIPT, origins)
+    }
 
     var firstLoad: Boolean
         get() {
@@ -44,6 +78,10 @@ class WebViewViewModel(private val webViewHolder: WebViewHolder) : ViewModel() {
     override fun onCleared() {
         super.onCleared()
         onReceiveFileUploadResult(null)
+    }
+
+    private companion object {
+        const val TAG = "WebViewViewModel"
     }
 
     class Factory(private val context: Context) : ViewModelProvider.Factory {
