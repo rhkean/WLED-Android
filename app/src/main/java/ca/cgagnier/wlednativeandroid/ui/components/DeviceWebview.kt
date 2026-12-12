@@ -194,7 +194,9 @@ fun DeviceWebView(
     client.state = state
     client.navigator = navigator
     client.blePageLoader = remember(connectionManager, device.macAddress) {
-        BlePageLoader { line -> connectionManager.requestOverBle(device.macAddress, line, BLE_PAGE_TIMEOUT) }
+        BlePageLoader(apply = { patch -> connectionManager.applyOverBle(device.macAddress, patch) }) { line ->
+            connectionManager.requestOverBle(device.macAddress, line, BLE_PAGE_TIMEOUT)
+        }
     }
     chromeClient.state = state
     chromeClient.onShowFileChooserCallback = rememberFileChooserCallback(webViewViewModel)
@@ -343,7 +345,10 @@ class CustomWebViewClient : WebViewClient() {
         if (!isBlePageHost(url.host)) return null
         val loader = blePageLoader ?: return null
         val path = (url.encodedPath?.takeIf { it.isNotEmpty() } ?: "/") + (url.encodedQuery?.let { "?$it" } ?: "")
-        val response = runBlocking { loader.load(request.method, path) }
+        val body = request.requestHeaders.entries.firstOrNull {
+            it.key.equals(BLE_BODY_HEADER, ignoreCase = true)
+        }?.value
+        val response = runBlocking { loader.load(request.method, path, body) }
         Log.d(TAG, "BLE ${request.method} $path: ${response.status}, ${response.body.size} B")
         return WebResourceResponse(
             response.mimeType,

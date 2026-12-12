@@ -9,6 +9,7 @@ import ca.cgagnier.wlednativeandroid.service.websocket.DeviceTransport
 import ca.cgagnier.wlednativeandroid.service.websocket.WebsocketStatus
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.toList
@@ -179,6 +180,35 @@ class WifiOrBleConnectionTest {
         val connection = connectedOverBle()
 
         assertEquals(encode(stateInfo), connection.requestOverBle("GET /json/si")?.bodyText())
+    }
+
+    @Test
+    fun aPatchOverBleIsWrittenToTheBoard() = runTest {
+        val connection = connectedOverBle()
+        backgroundScope.launch { connection.applyOverBle(PATCH) }
+        runCurrent()
+
+        assertEquals(listOf(PATCH), ble.writtenSi)
+    }
+
+    @Test
+    fun aPatchOverBleIsAnsweredWithTheBoardsNextPush() = runTest {
+        val connection = connectedOverBle()
+        val answer = async { connection.applyOverBle(PATCH) }
+        runCurrent()
+        val push = BleMessage(BleProtocol.STATUS_OK, encode(stateInfo).encodeToByteArray())
+
+        ble.siMessages.emit(push)
+        runCurrent()
+
+        assertSame(push, answer.await())
+    }
+
+    @Test
+    fun withoutBleConnectedAPatchGetsNoAnswer() = runTest {
+        val connection = connection()
+
+        assertNull(connection.applyOverBle(PATCH))
     }
 
     @Test
@@ -369,5 +399,6 @@ class WifiOrBleConnectionTest {
 
     private companion object {
         const val BLE_ID = "9C:13:9E:BA:75:02"
+        const val PATCH = """{"on":true,"v":true}"""
     }
 }

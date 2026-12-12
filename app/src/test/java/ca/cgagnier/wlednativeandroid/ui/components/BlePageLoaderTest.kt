@@ -13,8 +13,14 @@ import java.util.zip.GZIPOutputStream
 class BlePageLoaderTest {
 
     private val sent = mutableListOf<String>()
+    private val applied = mutableListOf<String>()
 
-    private fun loader(answer: BleMessage?) = BlePageLoader { line ->
+    private fun loader(answer: BleMessage?) = BlePageLoader(
+        apply = { patch ->
+            applied += patch
+            answer
+        },
+    ) { line ->
         sent += line
         answer
     }
@@ -27,7 +33,7 @@ class BlePageLoaderTest {
 
     private val page = BleMessage(
         BleProtocol.STATUS_OK,
-        gzip("<html></html>"),
+        gzip("<html><head></head></html>"),
         mapOf("etag" to "1796845043-00-0000", "content-type" to "text/html", "content-encoding" to "gzip"),
     )
 
@@ -40,7 +46,7 @@ class BlePageLoaderTest {
 
     @Test
     fun `a gzipped page is unzipped`() = runTest {
-        assertEquals("<html></html>", loader(page).load("GET", "/").body.decodeToString())
+        assertEquals("<html><head></head></html>", loader(page).load("GET", "/iro.js").body.decodeToString())
     }
 
     @Test
@@ -73,10 +79,45 @@ class BlePageLoaderTest {
     }
 
     @Test
-    fun `a POST is refused without asking the board`() = runTest {
+    fun `the page gets the bridge script at the start of its head`() = runTest {
+        val response = loader(page).load("GET", "/")
+
+        assertEquals("<html><head>$BLE_BRIDGE_SCRIPT</head></html>", response.body.decodeToString())
+    }
+
+    @Test
+    fun `a state change is applied with its decoded body`() = runTest {
+        loader(json("{}")).load("POST", "/json/si", "%7B%22on%22%3Atrue%7D")
+
+        assertEquals(listOf("""{"on":true}"""), applied)
+    }
+
+    @Test
+    fun `a state change is answered with the board's state and info`() = runTest {
+        val response = loader(json("""{"state":{},"info":{}}""")).load("POST", "/json/si", "%7B%7D")
+
+        assertEquals("""{"state":{},"info":{"ws":-1}}""", response.body.decodeToString())
+    }
+
+    @Test
+    fun `a state change without a body is a bad request`() = runTest {
         val response = loader(json("{}")).load("POST", "/json/si")
 
-        assertEquals(BleProtocol.STATUS_METHOD_NOT_ALLOWED to emptyList<String>(), response.status to sent)
+        assertEquals(BleProtocol.STATUS_BAD_REQUEST, response.status)
+    }
+
+    @Test
+    fun `a state change too long for one BLE write is refused`() = runTest {
+        val response = loader(json("{}")).load("POST", "/json/si", "a".repeat(BleProtocol.MAX_WRITE_LENGTH + 1))
+
+        assertEquals(413 to emptyList<String>(), response.status to applied)
+    }
+
+    @Test
+    fun `a POST elsewhere is refused without asking the board`() = runTest {
+        val response = loader(json("{}")).load("POST", "/upload", "x")
+
+        assertEquals(BleProtocol.STATUS_METHOD_NOT_ALLOWED to emptyList<String>(), response.status to applied)
     }
 
     @Test
