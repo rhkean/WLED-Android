@@ -122,7 +122,7 @@ class KoinContainer private constructor(
         /** @param bleUpdateObserver Null where no updates are made (widget extension). */
         fun production(bleUpdateObserver: BleUpdateObserver?): KoinContainer = KoinContainer(
             koinApplication {
-                modules(iosPlatformModule, module { bleUpdateObserver?.let { single<BleUpdateObserver> { it } } })
+                modules(iosPlatformModule, module { bleUpdateObserver?.let { observer -> single { observer } } })
             },
         )
 
