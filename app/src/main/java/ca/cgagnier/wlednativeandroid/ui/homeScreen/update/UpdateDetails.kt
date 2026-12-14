@@ -56,6 +56,7 @@ import ca.cgagnier.wlednativeandroid.model.wledapi.isOtaEnabled
 import ca.cgagnier.wlednativeandroid.repository.ConnectionPreference
 import ca.cgagnier.wlednativeandroid.service.websocket.DeviceWithState
 import ca.cgagnier.wlednativeandroid.ui.components.SelectableDropdownMenuItem
+import ca.cgagnier.wlednativeandroid.ui.components.WarningBanner
 import ca.cgagnier.wlednativeandroid.ui.components.WledMarkdown
 import ca.cgagnier.wlednativeandroid.ui.components.blurredDialogProperties
 import ca.cgagnier.wlednativeandroid.ui.components.deviceName
@@ -129,10 +130,9 @@ internal fun UpdateDetailsContent(
         }
         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
         if (device != null && device.connectionPreference != ConnectionPreference.PreferWifi) {
-            Text(
+            WarningBanner(
                 text = stringResource(R.string.update_connection_notice),
-                style = MaterialTheme.typography.bodySmall,
-                modifier = Modifier.padding(start = 16.dp, top = 10.dp, end = 16.dp),
+                modifier = Modifier.padding(start = 12.dp, top = 8.dp, end = 12.dp),
             )
         }
         when (mode) {

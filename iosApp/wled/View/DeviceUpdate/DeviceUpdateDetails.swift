@@ -146,9 +146,7 @@ struct DeviceUpdateDetails: View {
     private var footerBar: some View {
         VStack(alignment: .leading, spacing: 8) {
             if device.connectionPreference != .preferWifi {
-                Text("Firmware updates ignore the Bluetooth setting: they use Wi-Fi, and Bluetooth only if the device can't be reached over Wi-Fi.")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
+                WarningLabel("Firmware updates ignore the Bluetooth setting: they use Wi-Fi, and Bluetooth only if the device can't be reached over Wi-Fi.")
             }
             if isBinaryPickerMode {
                 binaryPickerFooter
@@ -342,6 +340,28 @@ struct DeviceUpdateDetails: View {
             version: versionWithAssets,
             asset: selectedAsset
         )
+    }
+}
+
+// MARK: - Warning label
+
+/// A warning icon and a small text.
+struct WarningLabel: View {
+    private let text: LocalizedStringKey
+
+    init(_ text: LocalizedStringKey) {
+        self.text = text
+    }
+
+    var body: some View {
+        Label {
+            Text(text)
+                .font(.caption)
+        } icon: {
+            Image(systemName: "exclamationmark.triangle.fill")
+                .foregroundStyle(.orange)
+        }
+        .foregroundStyle(.secondary)
     }
 }
 
