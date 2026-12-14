@@ -21,7 +21,8 @@
   "soundSyncTargetMacs": [],
   "soundSyncBetaEnabled": false,
   "holidayThemesEnabled": true,
-  "holidayThemeOverride": null
+  "holidayThemeOverride": null,
+  "bluetoothEnabled": false
 }
 ╔═ migrate_withV0LegacyProto_setsExpectedDefaultsAndResetsDataSharingFlags ═╗
 {
@@ -46,6 +47,7 @@
   "soundSyncTargetMacs": [],
   "soundSyncBetaEnabled": false,
   "holidayThemesEnabled": true,
-  "holidayThemeOverride": null
+  "holidayThemeOverride": null,
+  "bluetoothEnabled": false
 }
 ╔═ [end of file] ═╗

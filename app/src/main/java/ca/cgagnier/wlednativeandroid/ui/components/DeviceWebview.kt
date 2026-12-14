@@ -17,6 +17,7 @@
 
 package ca.cgagnier.wlednativeandroid.ui.components
 
+import android.Manifest
 import android.annotation.SuppressLint
 import android.app.DownloadManager
 import android.content.ActivityNotFoundException
@@ -35,11 +36,13 @@ import android.provider.MediaStore
 import android.util.Base64
 import android.util.Log
 import android.view.ViewGroup
+import android.webkit.MimeTypeMap
 import android.webkit.URLUtil
 import android.webkit.ValueCallback
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceError
 import android.webkit.WebResourceRequest
+import android.webkit.WebResourceResponse
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.widget.Toast
@@ -72,6 +75,7 @@ import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.mapSaver
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -91,14 +95,27 @@ import androidx.core.net.toUri
 import androidx.lifecycle.viewmodel.compose.viewModel
 import ca.cgagnier.wlednativeandroid.R
 import ca.cgagnier.wlednativeandroid.model.Device
+import ca.cgagnier.wlednativeandroid.service.DeviceConnectionManager
+import ca.cgagnier.wlednativeandroid.service.ble.BLE_HTTP_CLIENT
+import ca.cgagnier.wlednativeandroid.service.ble.BlePageLoader
+import ca.cgagnier.wlednativeandroid.service.ble.BleProtocol
+import ca.cgagnier.wlednativeandroid.service.ble.blePageUrl
+import ca.cgagnier.wlednativeandroid.service.ble.isBlePageHost
+import ca.cgagnier.wlednativeandroid.service.bleupdate.BleFirmwareUpdate
 import ca.cgagnier.wlednativeandroid.ui.components.LoadingState.Finished
 import ca.cgagnier.wlednativeandroid.ui.components.LoadingState.Loading
+import io.ktor.client.HttpClient
+import io.ktor.http.HttpHeaders
+import io.ktor.http.HttpStatusCode
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
+import org.koin.compose.koinInject
+import java.io.ByteArrayInputStream
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -122,8 +139,11 @@ fun DeviceWebView(
 ) {
     Log.i(TAG, "composing webview")
     val webView = webViewViewModel.webView().collectAsState().value
+    val connectionManager: DeviceConnectionManager = koinInject()
+    val pageUrl = rememberDevicePageUrl(device, connectionManager, webViewViewModel.displayedPageUrl)
     navigator.backQueue = webViewViewModel.backQueue
     var showDownloadCompleteToast by remember { mutableStateOf(false) }
+    val downloadScope = rememberCoroutineScope()
 
     // Add this DisposableEffect to prevent memory leaks and crashes on configuration changes.
     DisposableEffect(webView) {
@@ -149,7 +169,7 @@ fun DeviceWebView(
     LaunchedEffect(webView, navigator) {
         with(navigator) {
             webView.handleNavigationEvents(state) {
-                webViewViewModel.displayedDevice?.getDeviceUrl()
+                webViewViewModel.displayedPageUrl
             }
         }
     }
@@ -186,22 +206,35 @@ fun DeviceWebView(
 
     client.state = state
     client.navigator = navigator
+    val bleHttpClient: HttpClient = koinInject(BLE_HTTP_CLIENT)
+    val firmwareUpdate: BleFirmwareUpdate = koinInject()
+    val currentDevice by rememberUpdatedState(device)
+    client.blePageLoader = remember(connectionManager, bleHttpClient, device.macAddress) {
+        val updates = connectionManager.bleUpdates(device.macAddress)
+        BlePageLoader(bleHttpClient, device.macAddress, updates) { onProgress, send ->
+            firmwareUpdate.run(currentDevice, onProgress, send)
+        }
+    }
+    AskForUpdateNotifications(firmwareUpdate)
+    webViewViewModel.blePageLoader = client.blePageLoader
     chromeClient.state = state
     chromeClient.onShowFileChooserCallback = rememberFileChooserCallback(webViewViewModel)
 
     fun resetWebview() {
         webView.loadUrl("about:blank")
         navigator.reset()
-        Log.i(TAG, "Navigating to ${device.getDeviceUrl()}")
+        Log.i(TAG, "Navigating to $pageUrl")
         state.loadingState = Loading(0.0f)
         state.isError = false
         state.lastLoadedUrl = null
-        navigator.loadUrl(device.getDeviceUrl())
+        navigator.loadUrl(pageUrl)
     }
 
-    if (webViewViewModel.displayedDevice == null || webViewViewModel.displayedDevice?.address != device.address) {
+    // A new device, a new address, or the link switched between Wi-Fi and BLE
+    if (webViewViewModel.displayedDevice == null || webViewViewModel.displayedPageUrl != pageUrl) {
         webViewViewModel.displayedDevice = device
-        Log.i(TAG, "Device changed, resetting")
+        webViewViewModel.displayedPageUrl = pageUrl
+        Log.i(TAG, "Device or page address changed, resetting")
         resetWebview()
     }
 
@@ -209,7 +242,9 @@ fun DeviceWebView(
         if (state.isError) {
             DeviceErrorScreen(
                 onRetry = {
-                    resetWebview()
+                    state.loadingState = Loading(0.0f)
+                    state.isError = false
+                    navigator.loadUrl(webView.failedUrlOr(pageUrl))
                 },
             )
         } else {
@@ -230,6 +265,7 @@ fun DeviceWebView(
 
                             settings.javaScriptEnabled = true
                             settings.domStorageEnabled = true
+                            webViewViewModel.addBleBridge(this)
                         }
                     }
                     webView
@@ -247,6 +283,7 @@ fun DeviceWebView(
                             onDownloadSuccess = {
                                 showDownloadCompleteToast = true
                             },
+                            bleDownload = BleDownload(client.blePageLoader, downloadScope),
                         )
                     }
                     // it.loadUrl(url)
@@ -276,6 +313,20 @@ fun DeviceWebView(
             }
         }
     }
+}
+
+/** The page that failed to load, or [pageUrl] when the web view has none. */
+private fun WebView.failedUrlOr(pageUrl: String): String = url?.takeUnless { it == "about:blank" } ?: pageUrl
+
+/** Asks for the permission to show the notifications of a firmware update, when the first one starts. */
+@Composable
+private fun AskForUpdateNotifications(update: BleFirmwareUpdate) {
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return
+    val launcher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {}
+    val progress by update.progress.collectAsState()
+    val isRunning = progress != null
+    // Does nothing once the user has allowed it, or refused it twice
+    LaunchedEffect(isRunning) { if (isRunning) launcher.launch(Manifest.permission.POST_NOTIFICATIONS) }
 }
 
 @Composable
@@ -317,6 +368,41 @@ class CustomWebViewClient : WebViewClient() {
     lateinit var navigator: WebViewNavigator
         internal set
 
+    /** Answers the requests of the device page over BLE ([blePageUrl]); read on the web view's loading thread. */
+    @Volatile
+    var blePageLoader: BlePageLoader? = null
+        internal set
+
+    /** The last page requested over BLE got no answer: [onPageFinished] shows the app's error screen. */
+    @Volatile
+    private var isBlePageMissing = false
+
+    /**
+     * Answers the requests of a page loaded over BLE ([isBlePageHost]); everything else loads as usual (null).
+     * Called on a background thread, so waiting for the board's answer here doesn't block the UI.
+     */
+    override fun shouldInterceptRequest(view: WebView?, request: WebResourceRequest?): WebResourceResponse? {
+        val url = request?.url ?: return null
+        if (!isBlePageHost(url.host)) return null
+        val loader = blePageLoader ?: return null
+        val path = url.pathAndQuery
+        // A POST arrives here without its body (405): the page's POSTs go through BlePageBridge instead
+        val response = runBlocking { loader.load(request.method, path) }
+        val isPageMissing = request.isForMainFrame && response.status == BleProtocol.STATUS_BUSY
+        if (request.isForMainFrame) isBlePageMissing = isPageMissing
+        // Not empty: the web view may show its own error page for an error without any content
+        val body = if (isPageMissing) " ".encodeToByteArray() else response.body
+        Log.d(TAG, "BLE ${request.method} $path: ${response.status}, ${response.body.size} B")
+        return WebResourceResponse(
+            response.mimeType,
+            response.charset,
+            response.status,
+            response.reasonPhrase,
+            response.disposition?.let { mapOf(HttpHeaders.ContentDisposition to it) }.orEmpty(),
+            ByteArrayInputStream(body),
+        )
+    }
+
     override fun onPageStarted(view: WebView, url: String?, favicon: Bitmap?) {
         super.onPageStarted(view, url, favicon)
         Log.d(TAG, "onPageStarted $url")
@@ -331,6 +417,8 @@ class CustomWebViewClient : WebViewClient() {
         Log.d(TAG, "onPageFinished $url")
         if (url != "about:blank") {
             state.loadingState = Finished
+            if (isBlePageMissing) state.isError = true
+            isBlePageMissing = false
         }
     }
 
@@ -571,9 +659,13 @@ data class WebViewError(
     val error: WebResourceError,
 )
 
+/** For downloads from pages loaded over BLE: where the files come from, and the scope to wait for them in. */
+class BleDownload(val loader: BlePageLoader?, val scope: CoroutineScope)
+
 /**
  * Download listener for the WebView.
  */
+@Suppress("LongParameterList")
 fun downloadListener(
     device: Device,
     url: String,
@@ -581,6 +673,7 @@ fun downloadListener(
     mimetype: String,
     context: Context,
     onDownloadSuccess: () -> Unit,
+    bleDownload: BleDownload,
 ) {
     // Devices older than Android 10 (API 29) would need special permission handling for
     // MediaStore.Downloads. I decided to not support it for now for simplicity.
@@ -594,6 +687,12 @@ fun downloadListener(
     }
 
     val uri = url.toUri()
+    if (bleDownload.loader != null && isBlePageHost(uri.host)) {
+        bleDownload.scope.launch {
+            if (downloadOverBle(context, bleDownload.loader, uri, contentDisposition, device)) onDownloadSuccess()
+        }
+        return
+    }
 
     when (uri.scheme) {
         "http", "https" -> {
@@ -758,18 +857,7 @@ private fun handleDataUriDownload(
         // Use helper to generate consistent filename
         val fileName = createWledFilename(device, null, null, mimetype)
 
-        // Save using MediaStore
-        val contentValues = ContentValues().apply {
-            put(MediaStore.MediaColumns.DISPLAY_NAME, fileName)
-            put(MediaStore.MediaColumns.MIME_TYPE, mimetype)
-            put(MediaStore.MediaColumns.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS)
-        }
-
-        val resolver = context.contentResolver
-        val uri = resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, contentValues)
-
-        if (uri != null) {
-            resolver.openOutputStream(uri).use { it?.write(decodedBytes) }
+        if (saveToDownloads(context, fileName, mimetype, decodedBytes)) {
             onSuccess()
         } else {
             Toast.makeText(
@@ -787,6 +875,59 @@ private fun handleDataUriDownload(
         ).show()
     }
 }
+
+/** Saves a file in the phone's Download folder. Returns false if it can't be created there. */
+@RequiresApi(Build.VERSION_CODES.Q)
+private fun saveToDownloads(context: Context, fileName: String, mimetype: String, content: ByteArray): Boolean {
+    val contentValues = ContentValues().apply {
+        put(MediaStore.MediaColumns.DISPLAY_NAME, fileName)
+        put(MediaStore.MediaColumns.MIME_TYPE, mimetype)
+        put(MediaStore.MediaColumns.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS)
+    }
+    val resolver = context.contentResolver
+    val uri = resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, contentValues) ?: return false
+    resolver.openOutputStream(uri).use { it?.write(content) }
+    return true
+}
+
+/**
+ * Downloads a file from a page loaded over BLE: Android's [DownloadManager] can't reach the board, so the file comes
+ * through [loader] and is saved here. Returns false (after a message) if that failed.
+ */
+@RequiresApi(Build.VERSION_CODES.Q)
+private suspend fun downloadOverBle(
+    context: Context,
+    loader: BlePageLoader,
+    url: Uri,
+    contentDisposition: String?,
+    device: Device,
+): Boolean {
+    val response = loader.load("GET", url.pathAndQuery)
+    // The type from the name, because the board doesn't send one; with a wrong type, Android changes the extension
+    val name = contentDisposition?.substringAfter("filename=\"", "")?.substringBefore('"').orEmpty()
+        .ifEmpty { url.lastPathSegment.orEmpty() }
+    val mimetype = MimeTypeMap.getSingleton().getMimeTypeFromExtension(name.substringAfterLast('.', ""))
+        ?: "application/octet-stream"
+    val error = when {
+        response.status != HttpStatusCode.OK.value -> "${response.status} ${response.reasonPhrase}"
+
+        else -> runCatching {
+            val fileName = createWledFilename(device, url.toString(), contentDisposition.orEmpty(), mimetype)
+            withContext(Dispatchers.IO) { saveToDownloads(context, fileName, mimetype, response.body) }
+        }.fold(
+            onSuccess = { saved -> if (saved) null else context.getString(R.string.file_creation_failed) },
+            onFailure = { e -> e.message ?: "Unknown error" },
+        )
+    }
+    if (error == null) return true
+    Log.e(TAG, "Download over BLE failed: $error")
+    Toast.makeText(context, context.getString(R.string.download_failed, error), Toast.LENGTH_LONG).show()
+    return false
+}
+
+/** The part of an address after the host, as it is requested from the board. */
+private val Uri.pathAndQuery: String
+    get() = (encodedPath?.takeIf { it.isNotEmpty() } ?: "/") + encodedQuery?.let { "?$it" }.orEmpty()
 
 /**
  * Shared helper to generate consistent filenames for WLED exports.

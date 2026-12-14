@@ -6,6 +6,9 @@ import androidx.compose.ui.tooling.preview.Preview
 import ca.cgagnier.wlednativeandroid.domain.HolidayTheme
 import ca.cgagnier.wlednativeandroid.model.Device
 import ca.cgagnier.wlednativeandroid.model.wledapi.DeviceStateInfo
+import ca.cgagnier.wlednativeandroid.service.ble.NearbyBleBoard
+import ca.cgagnier.wlednativeandroid.service.websocket.ConnectionLink
+import ca.cgagnier.wlednativeandroid.service.websocket.DeviceTransport
 import ca.cgagnier.wlednativeandroid.service.websocket.DeviceWithState
 import ca.cgagnier.wlednativeandroid.service.websocket.WebsocketStatus
 import ca.cgagnier.wlednativeandroid.ui.theme.WLEDNativeTheme
@@ -56,6 +59,48 @@ class DeviceListScreenshotTest {
     fun DeviceListNewYearDarkPreview() {
         WLEDNativeTheme(darkTheme = true, dynamicColor = false, holidayTheme = HolidayTheme.NewYear) {
             DeviceListContent(state = createTestDeviceListState())
+        }
+    }
+
+    /** Boards found over Bluetooth, not paired yet, between the connected and the offline devices. */
+    @PreviewTest
+    @Preview(showBackground = true)
+    @Composable
+    fun DeviceListNearbyBoardsLightPreview() {
+        WLEDNativeTheme(darkTheme = false, dynamicColor = false) {
+            DeviceListContent(
+                state = createTestDeviceListState().copy(
+                    nearbyBoards = listOf(
+                        NearbyBleBoard(bleId = "9C:13:9E:BA:75:02", name = "WLED-Porch", rssi = -58),
+                        NearbyBleBoard(bleId = "9C:13:9E:BA:75:07", name = null, rssi = -84),
+                    ),
+                ),
+            )
+        }
+    }
+
+    /** Living Room reached over BLE (Bluetooth signal icon), Bedroom Strip needs to be paired again. */
+    @PreviewTest
+    @Preview(showBackground = true)
+    @Composable
+    fun DeviceListBluetoothLinksLightPreview() {
+        val state = createTestDeviceListState()
+        WLEDNativeTheme(darkTheme = false, dynamicColor = false) {
+            DeviceListContent(
+                state = state.copy(
+                    allDevices = state.allDevices.map {
+                        when (it.device.originalName) {
+                            "Living Room WLED" -> it.copy(
+                                link = ConnectionLink(transport = DeviceTransport.BLE, bleRssi = -66),
+                            )
+
+                            "Bedroom Strip" -> it.copy(link = ConnectionLink(needsRePairing = true))
+
+                            else -> it
+                        }
+                    },
+                ),
+            )
         }
     }
 

@@ -282,6 +282,7 @@ struct DeviceWebsocketListViewModelTests {
         viewModel.theme = .dark
         viewModel.autoDiscovery = false
         viewModel.soundSyncBetaEnabled = true
+        viewModel.bluetoothEnabled = true
 
         try await waitUntil {
             let preferences = database.userPreferencesRepository
@@ -290,11 +291,13 @@ struct DeviceWebsocketListViewModelTests {
             let currentTheme = await preferences.themeMode.firstValue()
             let autoDiscovery = await preferences.autoDiscovery.firstValue()?.boolValue
             let soundSyncBeta = await preferences.soundSyncBetaEnabled.firstValue()?.boolValue
+            let bluetooth = await preferences.bluetoothEnabled.firstValue()?.boolValue
             return showHidden == true
                 && showOfflineLast == false
                 && currentTheme == .dark
                 && autoDiscovery == false
                 && soundSyncBeta == true
+                && bluetooth == true
         }
 
         #expect(viewModel.visibleDevices.map(\.device.displayName) == ["Hidden Device"])
@@ -383,7 +386,8 @@ private extension DeviceWebsocketListViewModelTests {
             backgroundPauseDelayMs: delayMs,
             lastSeenPersistIntervalMs: 30000,
             updateCheckCacheTtlMs: 3600000,
-            updateCheckRetryIntervalMs: 60000
+            updateCheckRetryIntervalMs: 60000,
+            isPausedAtStart: false
         )
         return AppDatabase(inMemory: true, config: fastPauseConfig)
     }

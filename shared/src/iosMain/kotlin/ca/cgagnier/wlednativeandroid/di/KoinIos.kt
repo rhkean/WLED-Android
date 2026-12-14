@@ -21,6 +21,11 @@ import ca.cgagnier.wlednativeandroid.service.NetworkConnectivityManager
 import ca.cgagnier.wlednativeandroid.service.api.DeviceApiFactory
 import ca.cgagnier.wlednativeandroid.service.api.createHttpClient
 import ca.cgagnier.wlednativeandroid.service.api.github.GithubApi
+import ca.cgagnier.wlednativeandroid.service.ble.BLE_HTTP_CLIENT
+import ca.cgagnier.wlednativeandroid.service.ble.BleDevicePage
+import ca.cgagnier.wlednativeandroid.service.ble.BluetoothPlatformState
+import ca.cgagnier.wlednativeandroid.service.ble.IosBluetoothPlatformState
+import ca.cgagnier.wlednativeandroid.service.ble.NearbyBleBoards
 import ca.cgagnier.wlednativeandroid.service.soundsync.SoundSyncDeviceConfigService
 import ca.cgagnier.wlednativeandroid.service.update.DeviceUpdateManager
 import ca.cgagnier.wlednativeandroid.service.update.ReleaseService
@@ -48,6 +53,8 @@ internal val iosPlatformModule
         }
         single<HttpClient> { DeviceApiFactory.createHttpClient(json = get()) } onClose { it?.close() }
         single<NetworkConnectivityManager> { IosNetworkConnectivityManager(get()) }
+        single<BluetoothPlatformState> { IosBluetoothPlatformState() }
+        single { DeviceConnectionManagerConfig() }
     }
 
 /**
@@ -76,6 +83,11 @@ class KoinContainer private constructor(
     val githubApi: GithubApi get() = koin.get()
     val deviceApiFactory: DeviceApiFactory get() = koin.get()
     val soundSyncDeviceConfigService: SoundSyncDeviceConfigService get() = koin.get()
+    val nearbyBleBoards: NearbyBleBoards get() = koin.get()
+
+    /** The page of the device with [macAddress], while it is reached over BLE. */
+    fun bleDevicePage(macAddress: String): BleDevicePage =
+        BleDevicePage(koin.get(BLE_HTTP_CLIENT), macAddress, deviceConnectionManager.bleUpdates(macAddress))
 
     fun close() {
         koinApplication.close()

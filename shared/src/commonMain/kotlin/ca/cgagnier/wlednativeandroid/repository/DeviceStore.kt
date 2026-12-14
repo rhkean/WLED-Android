@@ -12,6 +12,7 @@ import kotlinx.coroutines.flow.Flow
  */
 interface DeviceStore {
     val allDevices: Flow<List<Device>>
+    suspend fun updateAddress(macAddress: String, address: String)
     suspend fun updateOriginalName(macAddress: String, originalName: String)
     suspend fun updateBranch(macAddress: String, branch: Branch)
     suspend fun updateSkipUpdateTag(macAddress: String, skipUpdateTag: String)

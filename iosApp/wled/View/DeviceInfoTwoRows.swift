@@ -13,6 +13,7 @@ struct DeviceInfoTwoRows: View {
     var showWebsocketStatus: Bool = true
     @Environment(\.activeSoundSyncTargets) private var activeSoundSyncTargets
     @ScaledMetric(relativeTo: .subheadline) private var soundSyncIconSize: CGFloat = 15
+    @ScaledMetric(relativeTo: .subheadline) private var bleIconSize: CGFloat = 15
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -34,20 +35,27 @@ struct DeviceInfoTwoRows: View {
                     .lineLimit(1)
                     .fixedSize()
                     .lineSpacing(0)
-                let signalRssi = device.stateInfo?.info.wifi.rssi
-                let signalLevel = WifiSignalLevel.companion.fromRssi(
-                    rssi: signalRssi,
-                    isOnline: device.isOnline,
-                    defaultWhenNull: .offline
-                )
-                Label {
-                    Text(
-                        device.isOnline ? "Signal Strength: \(signalRssi?.intValue ?? 0)" : "Offline"
+                if device.isNearby || (device.isOnline && device.link.transport == .ble) {
+                    bleSignalLabel
+                } else {
+                    let signalRssi = device.stateInfo?.info.wifi.rssi
+                    let signalLevel = WifiSignalLevel.companion.fromRssi(
+                        rssi: signalRssi,
+                        isOnline: device.isOnline,
+                        defaultWhenNull: .offline
                     )
-                } icon: {
-                    getSignalIcon(signalLevel: signalLevel)
+                    Label {
+                        Text(
+                            device.isOnline ? "Signal Strength: \(signalRssi?.intValue ?? 0)" : "Offline"
+                        )
+                    } icon: {
+                        getSignalIcon(signalLevel: signalLevel)
+                    }
+                    .labelStyle(.iconOnly)
+                    if !device.isOnline, device.device.bleId?.isEmpty == false {
+                        bleSignalLabel
+                    }
                 }
-                .labelStyle(.iconOnly)
                 if activeSoundSyncTargets.isDeviceReceiving(device) {
                     Label {
                         Text("Sound Sync Active")
@@ -69,7 +77,18 @@ struct DeviceInfoTwoRows: View {
                     }
                     .labelStyle(.iconOnly)
                 }
-                if !device.isOnline {
+                if !device.isOnline && device.link.needsRePairing {
+                    // The board refused BLE: it has to be paired again (in its pairing window)
+                    Text("(Needs re-pairing)")
+                        .lineLimit(1)
+                        .foregroundStyle(.red)
+                        .minimumScaleFactor(0.6)
+                } else if device.isInUseElsewhere {
+                    Text("(In use by another phone)")
+                        .lineLimit(1)
+                        .foregroundStyle(.secondary)
+                        .minimumScaleFactor(0.6)
+                } else if !device.isOnline && !device.isNearby {
                     OfflineSinceText(device: device)
                         .lineLimit(1)
                         .allowsTightening(true)
@@ -94,6 +113,22 @@ struct DeviceInfoTwoRows: View {
 
         }
         .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    /// The Bluetooth signal, shown in place of the Wi-Fi one while the device is reached over BLE, and next to it
+    /// (as not connected) while a device paired over BLE is offline.
+    private var bleSignalLabel: some View {
+        let rssi = device.isOnline ? device.link.bleRssi : device.broadcast.map { KotlinInt(int: $0.rssi) }
+        return Label {
+            Text(rssi.map { "Bluetooth signal: \($0.intValue) dBm" } ?? "Offline")
+        } icon: {
+            Image(BleSignalLevel.companion.fromRssi(rssi: rssi).imageName)
+                .renderingMode(.template)
+                .resizable()
+                .scaledToFit()
+                .frame(width: bleIconSize, height: bleIconSize)
+        }
+        .labelStyle(.iconOnly)
     }
 
     func getUpdateIconName() -> String {

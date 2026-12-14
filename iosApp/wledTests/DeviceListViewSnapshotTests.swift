@@ -48,19 +48,37 @@ struct DeviceListViewSnapshotTests {
         )
     }
 
+    /// Boards found over Bluetooth, not paired yet, between the connected and the offline devices.
+    @Test func testDeviceListNearbyBoardsLightSnapshot() async throws {
+        try await assertDeviceListSnapshot(style: .light, nearbyBoards: [
+            NearbyBleBoard(bleId: "9C:13:9E:BA:75:02", name: "WLED-Porch", rssi: -58, isPairing: false, missedScans: 0),
+            NearbyBleBoard(bleId: "9C:13:9E:BA:75:07", name: nil, rssi: -84, isPairing: false, missedScans: 0)
+        ])
+    }
+
+    /// Living Room reached over BLE (Bluetooth signal icon), Bedroom Strip needs to be paired again.
+    @Test func testDeviceListBluetoothLinksLightSnapshot() async throws {
+        try await assertDeviceListSnapshot(style: .light, links: [
+            "AA:BB:CC:DD:EE:01": ConnectionLink(transport: .ble, bleRssi: KotlinInt(int: -66), needsRePairing: false),
+            "AA:BB:CC:DD:EE:02": ConnectionLink(transport: .wifi, bleRssi: nil, needsRePairing: true)
+        ])
+    }
+
     // MARK: - Helpers
 
     /// Uses `precision: 0.99` to absorb Liquid Glass toolbar refraction jitter.
     private func assertDeviceListSnapshot(
         style: UIUserInterfaceStyle,
         date: CalendarDate = CalendarDate(month: 6, dayOfMonth: 15),
+        nearbyBoards: [NearbyBleBoard] = [],
+        links: [String: ConnectionLink] = [:],
         fileID: StaticString = #fileID,
         file: StaticString = #filePath,
         testName: String = #function,
         line: UInt = #line,
         column: UInt = #column
     ) async throws {
-        let viewModel = try await makePopulatedViewModel(date: date)
+        let viewModel = try await makePopulatedViewModel(date: date, nearbyBoards: nearbyBoards, links: links)
         let view = DeviceListView(
             viewModel: viewModel,
             changelogViewModel: ChangelogViewModel(database: database),
@@ -87,8 +105,11 @@ struct DeviceListViewSnapshotTests {
     }
 
     private func makePopulatedViewModel(
-        date: CalendarDate = CalendarDate(month: 6, dayOfMonth: 15)
+        date: CalendarDate = CalendarDate(month: 6, dayOfMonth: 15),
+        nearbyBoards: [NearbyBleBoard] = [],
+        links: [String: ConnectionLink] = [:]
     ) async throws -> DeviceWebsocketListViewModel {
+        let wifiLink = ConnectionLink(transport: .wifi, bleRssi: nil, needsRePairing: false)
         let onlineDevice = Device(
             macAddress: "AA:BB:CC:DD:EE:01",
             address: "192.168.1.101",
@@ -127,6 +148,9 @@ struct DeviceListViewSnapshotTests {
         let viewModel = DeviceWebsocketListViewModel(
             database: database,
             discoveryService: discoveryService,
+            nearbyBoardsStream: {
+                AsyncStream { continuation in continuation.yield(nearbyBoards) }
+            },
             currentDateProvider: { date }
         )
 
@@ -150,7 +174,9 @@ struct DeviceListViewSnapshotTests {
                     isOn: true
                 ),
                 websocketStatus: .connected,
-                updateVersionTag: nil
+                updateVersionTag: nil,
+                link: links[onlineDevice.macAddress] ?? wifiLink,
+                broadcast: nil
             )
         )
         database.deviceConnectionManager.updateDeviceState(
@@ -176,7 +202,9 @@ struct DeviceListViewSnapshotTests {
                 device: offlineDevice,
                 stateInfo: nil,
                 websocketStatus: .disconnected,
-                updateVersionTag: nil
+                updateVersionTag: nil,
+                link: links[offlineDevice.macAddress] ?? wifiLink,
+                broadcast: nil
             )
         )
         database.deviceConnectionManager.updateDeviceState(
@@ -200,6 +228,7 @@ struct DeviceListViewSnapshotTests {
             viewModel.onlineDevices.count == 2
                 && viewModel.offlineDevices.count == 1
                 && viewModel.onlineDevices.allSatisfy { $0.stateInfo != nil }
+                && viewModel.nearbyBoards.count == nearbyBoards.count
         }
 
         return viewModel

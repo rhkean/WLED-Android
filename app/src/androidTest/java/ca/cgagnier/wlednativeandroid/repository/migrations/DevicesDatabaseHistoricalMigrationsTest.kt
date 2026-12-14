@@ -41,7 +41,7 @@ class DevicesDatabaseHistoricalMigrationsTest {
     }
 
     @Test
-    fun migrate7To10_fullMigrationPath() {
+    fun migrate7To11_fullMigrationPath() {
         helper.createDatabase(7).use { db ->
             db.execSQL(
                 """
@@ -61,7 +61,7 @@ class DevicesDatabaseHistoricalMigrationsTest {
             )
         }
 
-        helper.runMigrationsAndValidate(10, listOf(MIGRATION_9_10)).use { migratedDb ->
+        helper.runMigrationsAndValidate(11, listOf(MIGRATION_9_10)).use { migratedDb ->
             // Validate Device2 is present and has repositoryId 1
             migratedDb.prepare("SELECT * FROM Device2 WHERE macAddress = '11:22:33:44:55:66'").use { stmt ->
                 assertTrue(stmt.step())
@@ -86,7 +86,7 @@ class DevicesDatabaseHistoricalMigrationsTest {
     }
 
     @Test
-    fun migrate1To10_allMigrationsPass() {
+    fun migrate1To11_allMigrationsPass() {
         helper.createDatabase(1).use { db ->
             db.execSQL(
                 """
@@ -96,7 +96,7 @@ class DevicesDatabaseHistoricalMigrationsTest {
             )
         }
 
-        helper.runMigrationsAndValidate(10, listOf(MIGRATION_9_10)).use { migratedDb ->
+        helper.runMigrationsAndValidate(11, listOf(MIGRATION_9_10)).use { migratedDb ->
             // Validate Repository table exists with default WLED repository
             migratedDb.prepare("SELECT * FROM Repository WHERE id = 1").use { stmt ->
                 assertTrue(stmt.step())

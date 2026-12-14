@@ -9,7 +9,10 @@ const val AP_MODE_MAC_ADDRESS = "AP-MODE"
 const val DEFAULT_WLED_AP_IP = "4.3.2.1"
 
 /**
- * Represents a stateless WLED device
+ * Represents a stateless WLED device.
+ *
+ * [address] is the IP address or host name used over Wi-Fi; it is empty for a device known only over
+ * Bluetooth (see [hasIpAddress]).
  */
 @Entity(tableName = "Device2")
 data class Device(
@@ -37,7 +40,17 @@ data class Device(
 
     @ColumnInfo(defaultValue = "1")
     val repositoryId: Long = Repository.DEFAULT_ID,
+
+    /**
+     * Identifies the board over Bluetooth (BLE) once paired with this phone; null if never paired.
+     * Android: the board's Bluetooth address. iOS: the peripheral UUID Core Bluetooth assigns (differs per phone).
+     */
+    val bleId: String? = null,
 ) {
+
+    /** False for a device known only over Bluetooth: it can't be reached over Wi-Fi until discovery finds it. */
+    val hasIpAddress: Boolean
+        get() = address.isNotEmpty()
 
     fun getDeviceUrl(): String = "http://$address"
 }

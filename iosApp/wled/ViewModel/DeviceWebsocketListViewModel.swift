@@ -78,6 +78,15 @@ final class DeviceWebsocketListViewModel {
         }
     }
 
+    /// Whether BLE is enabled. The Settings screen only turns it on once Bluetooth access is granted.
+    var bluetoothEnabled: Bool = false {
+        didSet {
+            guard bluetoothEnabled != oldValue, !isSyncingPreferences else { return }
+            let enabled = bluetoothEnabled
+            persistPreference { try await $0.updateBluetoothEnabled(enabled: enabled) }
+        }
+    }
+
     var holidayThemesEnabled: Bool = true {
         didSet {
             guard holidayThemesEnabled != oldValue, !isSyncingPreferences else { return }
@@ -117,6 +126,15 @@ final class DeviceWebsocketListViewModel {
     @ObservationIgnored private let widgetSnapshotStore: WledWidgetSnapshotStore
     @ObservationIgnored private var isSyncingPreferences = false
     @ObservationIgnored private var autoDiscoveryTask: Task<Void, Never>?
+    /// BLE scan running alongside the timed discovery (only scans while BLE is enabled and available).
+    @ObservationIgnored private var bleScanRound: BleScanRound?
+
+    /// Boards found over Bluetooth that aren't paired yet ("found, not paired"), by name.
+    private(set) var nearbyBoards: [NearbyBleBoard] = []
+    /// Makes the stream of found boards to show instead of the scanner's (previews and snapshot tests).
+    @ObservationIgnored private let nearbyBoardsStream: (() -> AsyncStream<[NearbyBleBoard]>)?
+    /// Outcome of the last ``pairBoard(_:)``, shown in an alert until dismissed.
+    var pairingMessage: String?
 
     // MARK: - Initialization
 
@@ -125,9 +143,11 @@ final class DeviceWebsocketListViewModel {
         database: AppDatabase = .shared,
         discoveryService: (any DeviceDiscovering)? = nil,
         widgetSnapshotStore: WledWidgetSnapshotStore = .shared,
+        nearbyBoardsStream: (() -> AsyncStream<[NearbyBleBoard]>)? = nil,
         currentDateProvider: @escaping () -> CalendarDate = { PlatformKt.currentLocalDate() }
     ) {
         self.database = database
+        self.nearbyBoardsStream = nearbyBoardsStream
         self.connectionManager = connectionManager ?? database.deviceConnectionManager
         self.deviceFirstContactService = database.deviceFirstContactService
         self.userPreferencesRepository = database.userPreferencesRepository
@@ -158,6 +178,8 @@ final class DeviceWebsocketListViewModel {
             group.addTask { await self.observeThemeMode() }
             group.addTask { await self.observeAutoDiscovery() }
             group.addTask { await self.observeSoundSyncBetaEnabled() }
+            group.addTask { await self.observeBluetoothEnabled() }
+            group.addTask { await self.observeNearbyBoards() }
             group.addTask { await self.observeHolidayThemesEnabled() }
             group.addTask { await self.observeHolidayThemeOverride() }
             group.addTask { await self.observePausedState() }
@@ -170,6 +192,20 @@ final class DeviceWebsocketListViewModel {
         for await devices in connectionManager.allDevicesWithState {
             guard !Task.isCancelled else { break }
             syncDevicesWithState(devices)
+        }
+    }
+
+    private func observeNearbyBoards() async {
+        if let nearbyBoardsStream {
+            for await boards in nearbyBoardsStream() {
+                guard !Task.isCancelled else { break }
+                nearbyBoards = boards
+            }
+            return
+        }
+        for await boards in database.nearbyBleBoards.sortedBoards {
+            guard !Task.isCancelled else { break }
+            nearbyBoards = boards
         }
     }
 
@@ -194,6 +230,12 @@ final class DeviceWebsocketListViewModel {
     private func observeSoundSyncBetaEnabled() async {
         await observePreference(userPreferencesRepository.soundSyncBetaEnabled) {
             soundSyncBetaEnabled = $0.boolValue
+        }
+    }
+
+    private func observeBluetoothEnabled() async {
+        await observePreference(userPreferencesRepository.bluetoothEnabled) {
+            bluetoothEnabled = $0.boolValue
         }
     }
 
@@ -260,7 +302,7 @@ final class DeviceWebsocketListViewModel {
 extension DeviceWebsocketListViewModel {
     func onPause() {
         cancelAutoDiscovery()
-        discoveryService.stop()
+        stopDiscovery()
         connectionManager.onPause()
     }
 
@@ -284,6 +326,16 @@ extension DeviceWebsocketListViewModel {
     }
 
     // MARK: - Actions
+
+    /// Pairs a found board (iOS shows its pairing prompt; the board must be in its pairing window).
+    func pairBoard(_ board: NearbyBleBoard) {
+        let nearby = database.nearbyBleBoards
+        let bleId = board.bleId
+        Task {
+            guard let result = try? await nearby.pair(bleId: bleId) else { return }
+            pairingMessage = result.message
+        }
+    }
 
     func refreshOfflineDevices() {
         connectionManager.refreshOfflineDevices()
@@ -334,10 +386,14 @@ extension DeviceWebsocketListViewModel {
     /// Starts a timed scan regardless of the auto-discovery preference (e.g. pull-to-refresh).
     func startDiscovery() {
         discoveryService.scan()
+        bleScanRound?.stop()
+        bleScanRound = database.nearbyBleBoards.startScanRound()
     }
 
     func stopDiscovery() {
         discoveryService.stop()
+        bleScanRound?.stop()
+        bleScanRound = nil
     }
 
     /// Starts a timed scan only if the user has automatic discovery enabled.
@@ -360,7 +416,7 @@ extension DeviceWebsocketListViewModel {
         autoDiscoveryTask = nil
     }
 
-    /// Opens the app's Settings page where the user can toggle Local Network permission.
+    /// Opens the app's Settings page where the user can toggle the Local Network and Bluetooth permissions.
     func openSettings() {
         guard let url = URL(string: UIApplication.openSettingsURLString) else { return }
         UIApplication.shared.open(url)

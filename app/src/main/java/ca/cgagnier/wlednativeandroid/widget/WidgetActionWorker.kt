@@ -5,6 +5,7 @@ import android.util.Log
 import androidx.core.app.NotificationChannelCompat
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
+import androidx.glance.GlanceId
 import androidx.glance.appwidget.GlanceAppWidgetManager
 import androidx.work.Constraints
 import androidx.work.CoroutineWorker
@@ -26,6 +27,9 @@ import org.koin.core.component.inject
  * network while Battery Saver is on: the request stalls until the app is opened. Expedited work
  * with a network constraint is exempt from Battery Saver, Doze and App Standby network
  * restrictions, so the tap reaches the device right away.
+ *
+ * Work over BLE ([WidgetActionRequest.isOverBle]) has no such constraint: it has to run without a network, or when
+ * Android doesn't let the app use mobile data in the background.
  */
 class WidgetActionWorker(appContext: Context, params: WorkerParameters) :
     CoroutineWorker(appContext, params),
@@ -41,13 +45,26 @@ class WidgetActionWorker(appContext: Context, params: WorkerParameters) :
             return Result.success()
         }
 
+        if (request.isOverBle) runOverBle(glanceId, request) else runOverNetwork(glanceId, request)
+        return Result.success()
+    }
+
+    private suspend fun runOverNetwork(glanceId: GlanceId, request: WidgetActionRequest) {
         val powerState = request.powerStateToSend(System.currentTimeMillis())
         if (powerState != null) {
             widgetManager.toggleState(applicationContext, glanceId, powerState)
         } else {
             widgetManager.refreshWidget(applicationContext, glanceId)
         }
-        return Result.success()
+    }
+
+    private suspend fun runOverBle(glanceId: GlanceId, request: WidgetActionRequest) {
+        val powerState = request.powerStateToSend(System.currentTimeMillis())
+        if (powerState != null) {
+            widgetManager.toggleOverBle(applicationContext, glanceId, powerState, request.requestedAtMillis)
+        } else {
+            widgetManager.refreshFromBroadcast(applicationContext, glanceId, request.requestedAtMillis)
+        }
     }
 
     /** Only called below Android 12, where expedited work runs as a foreground service. */
@@ -76,9 +93,10 @@ class WidgetActionWorker(appContext: Context, params: WorkerParameters) :
 
         internal fun enqueue(context: Context, request: WidgetActionRequest) {
             // The network constraint is what exempts expedited work from Battery Saver.
+            val networkType = if (request.isOverBle) NetworkType.NOT_REQUIRED else NetworkType.CONNECTED
             val workRequest = OneTimeWorkRequestBuilder<WidgetActionWorker>()
                 .setInputData(request.toInputData())
-                .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
+                .setConstraints(Constraints.Builder().setRequiredNetworkType(networkType).build())
                 .setExpedited(OutOfQuotaPolicy.RUN_AS_NON_EXPEDITED_WORK_REQUEST)
                 .build()
             WorkManager.getInstance(context)

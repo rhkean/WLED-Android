@@ -11,6 +11,8 @@ import ca.cgagnier.wlednativeandroid.service.DeviceDiscovery
 import ca.cgagnier.wlednativeandroid.service.DeviceFirstContactService
 import ca.cgagnier.wlednativeandroid.service.DiscoveredDevice
 import ca.cgagnier.wlednativeandroid.service.NetworkConnectivityManager
+import ca.cgagnier.wlednativeandroid.service.ble.BleScanRound
+import ca.cgagnier.wlednativeandroid.service.ble.NearbyBleBoards
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -23,6 +25,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlin.time.Duration.Companion.milliseconds
 
 private const val TAG = "DeviceListDetailViewModel"
 private const val SUBSCRIPTION_TIMEOUT_MS = 5000L
@@ -34,6 +37,7 @@ class DeviceListDetailViewModel(
     networkManager: NetworkConnectivityManager,
     private val deviceFirstContactService: DeviceFirstContactService,
     private val discoveryService: DeviceDiscovery,
+    private val nearbyBleBoards: NearbyBleBoards,
     private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
     private val processLifecycle: Lifecycle? = null,
 ) : ViewModel(),
@@ -51,6 +55,9 @@ class DeviceListDetailViewModel(
     val isAddDeviceDialogVisible: StateFlow<Boolean> = _isAddDeviceDialogVisible
 
     private var timedDiscoveryJob: Job? = null
+
+    /** BLE scan running alongside the timed discovery (only scans while BLE is enabled and available). */
+    private var bleScanRound: BleScanRound? = null
 
     init {
         viewModelScope.launch {
@@ -108,10 +115,12 @@ class DeviceListDetailViewModel(
 
     private fun launchTimedDiscovery(timeMillis: Long, shouldStart: suspend () -> Boolean): Job {
         timedDiscoveryJob?.cancel()
+        bleScanRound?.stop()
         val job = viewModelScope.launch(ioDispatcher) {
             if (!shouldStart()) return@launch
             Log.i(TAG, "Starting timed device discovery")
             discoveryService.start()
+            bleScanRound = nearbyBleBoards.startScanRound(timeMillis.milliseconds)
             delay(timeMillis)
             Log.i(TAG, "Timed device discovery elapsed, stopping discovery")
             discoveryService.stop()
@@ -137,6 +146,8 @@ class DeviceListDetailViewModel(
         Log.i(TAG, "Stop device discovery")
         timedDiscoveryJob?.cancel()
         timedDiscoveryJob = null
+        bleScanRound?.stop()
+        bleScanRound = null
         discoveryService.stop()
     }
 

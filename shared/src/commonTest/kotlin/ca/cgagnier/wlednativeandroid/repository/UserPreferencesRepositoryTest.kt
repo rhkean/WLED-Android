@@ -75,6 +75,7 @@ class UserPreferencesRepositoryTest {
         assertFalse(repo.soundSyncBetaEnabled.first())
         assertTrue(repo.holidayThemesEnabled.first())
         assertNull(repo.holidayThemeOverride.first())
+        assertFalse(repo.bluetoothEnabled.first())
     }
 
     @Test
@@ -93,6 +94,13 @@ class UserPreferencesRepositoryTest {
 
         repo.updateAutoDiscovery(true)
         assertTrue(repo.autoDiscovery.first())
+    }
+
+    @Test
+    fun updateBluetoothEnabled_updatesFlow() = withRepository { repo ->
+        repo.updateBluetoothEnabled(true)
+
+        assertTrue(repo.bluetoothEnabled.first())
     }
 
     @Test

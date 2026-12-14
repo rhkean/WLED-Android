@@ -19,7 +19,7 @@ struct DeviceAddView: View {
                     )
                 case .adding:
                     VStack {
-                        DeviceAddStep2LoadingView(address: viewModel.address)
+                        DeviceAddStep2LoadingView(address: viewModel.addingLabel)
                         Spacer()
                     }
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -55,6 +55,8 @@ struct DeviceAddView: View {
             .navigationBarTitleDisplayMode(.inline)
         }
         .presentationDetents([.medium])
+        .task { await viewModel.observeNearbyBoards() }
+        .onDisappear { viewModel.stopBleScan() }
     }
 }
 
@@ -88,6 +90,11 @@ struct DeviceAddStep1FormView: View {
                     Text(errorMessage)
                         .foregroundStyle(.red)
                 }
+            }
+            Section {
+                NearbyBoardPicker(viewModel: viewModel)
+            } header: {
+                Text("Bluetooth")
             }
         }
         .onAppear {

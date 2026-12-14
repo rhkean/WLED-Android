@@ -45,6 +45,7 @@ struct SettingsSnapshotTests {
             holidayThemesEnabled: .constant(true),
             holidayThemeOverride: .constant(holidayThemeOverride),
             soundSyncBetaEnabled: .constant(false),
+            bluetoothEnabled: .constant(false),
             onShowChangelog: {},
             appVersion: "7.2.0",
             buildNumber: "100",

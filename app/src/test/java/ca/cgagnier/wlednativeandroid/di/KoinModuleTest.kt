@@ -10,6 +10,9 @@ import ca.cgagnier.wlednativeandroid.service.DeviceDiscovery
 import ca.cgagnier.wlednativeandroid.service.DeviceFirstContactService
 import ca.cgagnier.wlednativeandroid.service.NetworkConnectivityManager
 import ca.cgagnier.wlednativeandroid.service.WidgetStateSync
+import ca.cgagnier.wlednativeandroid.service.ble.BleConnectionFactory
+import ca.cgagnier.wlednativeandroid.service.ble.BleScanner
+import ca.cgagnier.wlednativeandroid.service.ble.NearbyBleBoards
 import ca.cgagnier.wlednativeandroid.service.soundsync.SoundSyncDeviceConfigService
 import ca.cgagnier.wlednativeandroid.service.soundsync.SoundSyncManager
 import ca.cgagnier.wlednativeandroid.ui.ChangelogViewModel
@@ -28,6 +31,7 @@ import io.mockk.every
 import io.mockk.mockk
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Assertions.assertNotNull
+import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
@@ -90,11 +94,14 @@ class KoinModuleTest : KoinTest {
         assertNotNull(get<WidgetStateSync>())
         assertNotNull(get<SoundSyncManager>())
         assertNotNull(get<SoundSyncDeviceConfigService>())
-        assertNotNull(get<DeviceConnectionManagerConfig>())
+        assertTrue(get<DeviceConnectionManagerConfig>().isPausedAtStart)
         assertNotNull(get<DeviceConnectionManager>())
         assertNotNull(get<DeviceFirstContactService>())
         assertNotNull(get<AddressValidator>())
         assertNotNull(get<NetworkConnectivityManager>())
         assertNotNull(get<DeviceDiscovery>())
+        assertNotNull(get<BleScanner>())
+        assertNotNull(get<BleConnectionFactory>())
+        assertNotNull(get<NearbyBleBoards>())
     }
 }

@@ -1,5 +1,6 @@
 package ca.cgagnier.wlednativeandroid.ui.homeScreen.list
 
+import android.content.Context
 import android.util.Log
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Box
@@ -11,6 +12,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyItemScope
 import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.AlertDialog
@@ -19,6 +21,8 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SwipeToDismissBoxValue
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -39,6 +43,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
@@ -46,6 +51,9 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import ca.cgagnier.wlednativeandroid.BuildConfig
 import ca.cgagnier.wlednativeandroid.R
 import ca.cgagnier.wlednativeandroid.model.Device
+import ca.cgagnier.wlednativeandroid.model.resolveDeviceName
+import ca.cgagnier.wlednativeandroid.service.ble.BlePairingResult
+import ca.cgagnier.wlednativeandroid.service.ble.NearbyBleBoard
 import ca.cgagnier.wlednativeandroid.service.websocket.DeviceWithState
 import ca.cgagnier.wlednativeandroid.service.websocket.PartitionedDevices
 import ca.cgagnier.wlednativeandroid.service.websocket.getApModeDeviceWithState
@@ -81,6 +89,8 @@ data class DeviceListState(
     val isInitialLoading: Boolean = false,
     val currentTime: Long = 0L,
     val isBetaBuild: Boolean = false,
+    /** Boards found over Bluetooth that aren't paired yet, shown after the connected devices. */
+    val nearbyBoards: List<NearbyBleBoard> = emptyList(),
 )
 
 data class DeviceListActions(
@@ -95,6 +105,7 @@ data class DeviceListActions(
     val onPowerSwitchToggle: (DeviceWithState, Boolean) -> Unit = { _, _ -> },
     val onBrightnessChanged: (DeviceWithState, Int) -> Unit = { _, _ -> },
     val onDeleteDevice: (Device) -> Unit = {},
+    val onPairBoard: (NearbyBleBoard) -> Unit = {},
 )
 
 @Composable
@@ -109,6 +120,14 @@ fun DeviceList(
     val showOfflineDevicesLast by viewModel.showOfflineDevicesLast.collectAsStateWithLifecycle()
     val showHiddenDevices by viewModel.showHiddenDevices.collectAsStateWithLifecycle()
     val showSoundSync by viewModel.soundSyncBetaEnabled.collectAsStateWithLifecycle()
+    val nearbyBoards by viewModel.nearbyBoards.collectAsStateWithLifecycle()
+    val snackbarHostState = remember { SnackbarHostState() }
+    val context = LocalContext.current
+    LaunchedEffect(viewModel) {
+        viewModel.pairingResults.collect { result ->
+            snackbarHostState.showSnackbar(context.pairingMessage(result))
+        }
+    }
     val isSoundSyncRunning by viewModel.isSoundSyncRunning.collectAsStateWithLifecycle()
     val soundSyncPacketState = viewModel.soundSyncPacket.collectAsStateWithLifecycle()
     val soundSyncFftChannelsProvider = remember(soundSyncPacketState) {
@@ -134,6 +153,7 @@ fun DeviceList(
             onPowerSwitchToggle = viewModel::setDevicePower,
             onBrightnessChanged = viewModel::setBrightness,
             onDeleteDevice = viewModel::deleteDevice,
+            onPairBoard = viewModel::pairBoard,
         )
     }
 
@@ -151,9 +171,24 @@ fun DeviceList(
             isInitialLoading = isInitialLoading,
             currentTime = currentTime,
             isBetaBuild = isBetaVersion(BuildConfig.VERSION_NAME),
+            nearbyBoards = nearbyBoards,
         ),
         actions = boundActions,
+        snackbarHostState = snackbarHostState,
     )
+}
+
+private fun Context.pairingMessage(result: BlePairingResult): String = when (result) {
+    is BlePairingResult.Paired -> getString(
+        R.string.ble_paired,
+        resolveDeviceName(result.device, getString(R.string.default_device_name)),
+    )
+
+    BlePairingResult.NotPaired -> getString(R.string.ble_pairing_refused)
+
+    BlePairingResult.ConnectionFailed -> getString(R.string.ble_connection_failed)
+
+    BlePairingResult.NoDeviceInfo -> getString(R.string.ble_no_device_info)
 }
 
 @Composable
@@ -189,7 +224,11 @@ private fun DeviceTimeTickerEffect(
 }
 
 @Composable
-fun DeviceListContent(state: DeviceListState, actions: DeviceListActions = DeviceListActions()) {
+fun DeviceListContent(
+    state: DeviceListState,
+    actions: DeviceListActions = DeviceListActions(),
+    snackbarHostState: SnackbarHostState = remember { SnackbarHostState() },
+) {
     val listState = rememberLazyListState()
     val partitioned = remember(state.allDevices, state.showHiddenDevices, state.currentTime) {
         partitionDevices(
@@ -208,6 +247,7 @@ fun DeviceListContent(state: DeviceListState, actions: DeviceListActions = Devic
                 DeviceListAppBar(state = state, actions = actions)
             }
         },
+        snackbarHost = { SnackbarHost(snackbarHostState) },
     ) { innerPadding ->
         PullToRefreshBox(
             modifier = Modifier
@@ -274,7 +314,7 @@ private fun LazyListScope.deviceListItems(
             )
         }
     }
-    if (partitioned.visible.isEmpty() && !state.isWLEDCaptivePortal) {
+    if (partitioned.visible.isEmpty() && state.nearbyBoards.isEmpty() && !state.isWLEDCaptivePortal) {
         emptyDeviceListItems(state, partitioned, actions)
     } else {
         populatedDeviceListItems(state, partitioned, actions)
@@ -318,14 +358,11 @@ private fun LazyListScope.populatedDeviceListItems(
             )
         }
     }
+    // Connected devices, then boards found over Bluetooth, then offline devices
     if (state.showOfflineDevicesLast) {
-        onlineOfflineDevicesList(
-            onlineDevices = partitioned.online,
-            offlineDevices = partitioned.offline,
-            selectedDevice = state.selectedDevice,
-            currentTime = state.currentTime,
-            actions = actions,
-        )
+        allDevicesList(partitioned.online, state.selectedDevice, state.currentTime, actions)
+        nearbyBoardItems(state.nearbyBoards, actions)
+        offlineDevicesList(partitioned.offline, state.selectedDevice, state.currentTime, actions)
     } else {
         allDevicesList(
             devices = partitioned.visible,
@@ -333,6 +370,7 @@ private fun LazyListScope.populatedDeviceListItems(
             currentTime = state.currentTime,
             actions = actions,
         )
+        nearbyBoardItems(state.nearbyBoards, actions)
     }
 
     // This spacer is so that the last item of the list can be scrolled a bit
@@ -363,43 +401,30 @@ fun LazyListScope.allDevicesList(
     }
 }
 
-fun LazyListScope.onlineOfflineDevicesList(
-    onlineDevices: List<DeviceWithState>,
+private fun LazyListScope.offlineDevicesList(
     offlineDevices: List<DeviceWithState>,
     selectedDevice: DeviceWithState?,
     currentTime: Long,
     actions: DeviceListActions,
 ) {
-    itemsIndexed(
-        onlineDevices,
-        key = { _, device -> device.device.macAddress },
-        contentType = { _, _ -> "device" },
-    ) { _, device ->
-        val rowCurrentTime = if (!device.isOnline && device.device.lastSeen > 0L) currentTime else 0L
-        DeviceRow(
-            device = device,
-            isSelected = device.device.macAddress == selectedDevice?.device?.macAddress,
-            currentTime = rowCurrentTime,
-            actions = actions,
-        )
+    if (offlineDevices.isEmpty()) return
+    item(key = "offline_label", contentType = "section_header") {
+        Text(stringResource(R.string.offline_devices))
     }
-    if (offlineDevices.isNotEmpty()) {
-        item(key = "offline_label", contentType = "section_header") {
-            Text(stringResource(R.string.offline_devices))
-        }
-        itemsIndexed(
-            offlineDevices,
-            key = { _, device -> device.device.macAddress },
-            contentType = { _, _ -> "device" },
-        ) { _, device ->
-            val rowCurrentTime = if (!device.isOnline && device.device.lastSeen > 0L) currentTime else 0L
-            DeviceRow(
-                device = device,
-                isSelected = device.device.macAddress == selectedDevice?.device?.macAddress,
-                currentTime = rowCurrentTime,
-                actions = actions,
-            )
-        }
+    allDevicesList(offlineDevices, selectedDevice, currentTime, actions)
+}
+
+private fun LazyListScope.nearbyBoardItems(boards: List<NearbyBleBoard>, actions: DeviceListActions) {
+    if (boards.isEmpty()) return
+    item(key = "nearby_label", contentType = "section_header") {
+        Text(stringResource(R.string.nearby_ble_devices))
+    }
+    items(boards, key = { "ble:${it.bleId}" }, contentType = { "nearby_board" }) { board ->
+        NearbyBoardListItem(
+            board = board,
+            onClick = { actions.onPairBoard(board) },
+            modifier = Modifier.animateItem(),
+        )
     }
 }
 

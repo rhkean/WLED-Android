@@ -68,7 +68,8 @@ struct DeviceFirmwareBrowserViewModelTests {
             skipUpdateTag: "",
             branch: branch,
             lastSeen: 0,
-            repositoryId: repositoryId
+            repositoryId: repositoryId,
+            bleId: nil
         )
         let wrapper = WLED.DeviceWithState(initialDevice: device)
         wrapper.websocketStatus = .connected

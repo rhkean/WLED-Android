@@ -3,12 +3,14 @@ package ca.cgagnier.wlednativeandroid.service
 import ca.cgagnier.wlednativeandroid.model.Branch
 import ca.cgagnier.wlednativeandroid.model.Device
 import ca.cgagnier.wlednativeandroid.model.Repository
+import ca.cgagnier.wlednativeandroid.model.wledapi.Info
 import ca.cgagnier.wlednativeandroid.repository.DeviceDao
 import ca.cgagnier.wlednativeandroid.repository.DeviceRepository
 import ca.cgagnier.wlednativeandroid.repository.RepositoryDao
 import ca.cgagnier.wlednativeandroid.service.api.DeviceApiFactory
 import ca.cgagnier.wlednativeandroid.service.api.FakeTransportException
 import ca.cgagnier.wlednativeandroid.service.api.RecordingEngine
+import ca.cgagnier.wlednativeandroid.service.api.defaultJson
 import ca.cgagnier.wlednativeandroid.service.api.respondingWith
 import io.ktor.http.HttpStatusCode
 import kotlinx.coroutines.flow.Flow
@@ -59,6 +61,11 @@ class DeviceFirstContactServiceTest {
             devices[key]?.let { devices[key] = it.copy(repositoryId = repositoryId) }
         }
 
+        override suspend fun updateBleId(macAddress: String, bleId: String?) {
+            val key = macAddress.lowercase()
+            devices[key]?.let { devices[key] = it.copy(bleId = bleId) }
+        }
+
         override suspend fun delete(device: Device) {
             devices.remove(device.macAddress.lowercase())
         }
@@ -68,14 +75,19 @@ class DeviceFirstContactServiceTest {
         }
 
         override suspend fun findDeviceByAddress(address: String): Device? =
-            devices.values.firstOrNull { it.address == address }
+            devices.values.firstOrNull { it.address.isNotEmpty() && it.address == address }
+
+        override suspend fun findDeviceByBleId(bleId: String): Device? = devices.values.firstOrNull {
+            it.bleId == bleId
+        }
 
         override fun findLiveDeviceByAddress(address: String): Flow<Device?> = MutableStateFlow(null)
 
         override suspend fun findDeviceByMacAddress(address: String): Device? =
             if (address.isEmpty()) null else devices[address.lowercase()]
 
-        override suspend fun count(address: String): Int = devices.values.count { it.address == address }
+        override suspend fun count(address: String): Int =
+            devices.values.count { it.address.isNotEmpty() && it.address == address }
         override suspend fun getAllDevices(): List<Device> = devices.values.toList()
         override suspend fun getUsedRepositoryIds(): List<Long> = devices.values.map { it.repositoryId }.distinct()
         override fun getAlphabetizedDevices(): Flow<List<Device>> = MutableStateFlow(devices.values.toList())
@@ -128,6 +140,8 @@ class DeviceFirstContactServiceTest {
     private val repositoryDao = FakeRepositoryDao()
     private val deviceRepository = DeviceRepository(deviceDao)
     private val updatedCallbackDevices = mutableListOf<Device>()
+
+    private fun info(mac: String?): Info = defaultJson.decodeFromString(infoJson(mac = mac))
 
     private fun infoJson(
         name: String = "WLED Office",
@@ -289,6 +303,73 @@ class DeviceFirstContactServiceTest {
     }
 
     @Test
+    fun fetchAndUpsertDeviceFillsInAddressOfBluetoothOnlyDevice() = runTest {
+        deviceRepository.insert(
+            Device(macAddress = "001122334455", address = "", originalName = "WLED", bleId = "9C:13:9E:BA:75:02"),
+        )
+        val service = makeService(respondingWith(infoJson(name = "WLED", mac = "001122334455")))
+
+        val updated = service.fetchAndUpsertDevice("192.168.1.50")
+
+        assertEquals("192.168.1.50", updated.address)
+    }
+
+    @Test
+    fun tryUpdateAddressFillsInAddressOfBluetoothOnlyDevice() = runTest {
+        deviceRepository.insert(Device(macAddress = "001122334455", address = "", bleId = "9C:13:9E:BA:75:02"))
+        val service = makeService(respondingWith(infoJson()))
+
+        service.tryUpdateAddress("001122334455", "10.0.0.2")
+
+        assertEquals("10.0.0.2", deviceRepository.findDeviceByMacAddress("001122334455")?.address)
+    }
+
+    @Test
+    fun fetchAndUpsertDeviceKeepsBleId() = runTest {
+        deviceRepository.insert(
+            Device(
+                macAddress = "001122334455",
+                address = "192.168.1.10",
+                originalName = "Old",
+                bleId = "9C:13:9E:BA:75:02",
+            ),
+        )
+        val service = makeService(respondingWith(infoJson(name = "New", mac = "001122334455")))
+
+        service.fetchAndUpsertDevice("192.168.1.50")
+
+        assertEquals("9C:13:9E:BA:75:02", deviceRepository.findDeviceByMacAddress("001122334455")?.bleId)
+    }
+
+    @Test
+    fun upsertPairedBleDeviceCreatesABluetoothOnlyDevice() = runTest {
+        val service = makeService(respondingWith(infoJson()))
+
+        service.upsertPairedBleDevice(BLE_ID, info(mac = "001122334455"))
+
+        val saved = deviceRepository.findDeviceByMacAddress("001122334455")
+        assertEquals("" to BLE_ID, saved?.address to saved?.bleId)
+    }
+
+    @Test
+    fun upsertPairedBleDeviceAddsThePairingToTheSavedDevice() = runTest {
+        deviceRepository.insert(Device(macAddress = "001122334455", address = "192.168.1.10", originalName = "WLED"))
+        val service = makeService(respondingWith(infoJson()))
+
+        service.upsertPairedBleDevice(BLE_ID, info(mac = "001122334455"))
+
+        val saved = deviceRepository.findDeviceByMacAddress("001122334455")
+        assertEquals("192.168.1.10" to BLE_ID, saved?.address to saved?.bleId)
+    }
+
+    @Test
+    fun upsertPairedBleDeviceIgnoresInfoWithoutMac() = runTest {
+        val service = makeService(respondingWith(infoJson()))
+
+        assertNull(service.upsertPairedBleDevice(BLE_ID, info(mac = null)))
+    }
+
+    @Test
     fun tryUpdateAddressPreservesExistingHostname() = runTest {
         deviceRepository.insert(
             Device(macAddress = "001122334455", address = "wled-office.local", originalName = "WLED Office"),
@@ -339,5 +420,9 @@ class DeviceFirstContactServiceTest {
         service.processDiscoveredDevice(rawAddress = "192.168.1.50", macAddress = null)
 
         assertTrue(deviceDao.devices.isEmpty())
+    }
+
+    private companion object {
+        const val BLE_ID = "9C:13:9E:BA:75:02"
     }
 }

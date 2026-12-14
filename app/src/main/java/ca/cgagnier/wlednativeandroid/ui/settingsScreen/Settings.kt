@@ -1,5 +1,6 @@
 package ca.cgagnier.wlednativeandroid.ui.settingsScreen
 
+import android.os.Build
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -27,6 +28,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
@@ -45,6 +47,10 @@ import org.koin.androidx.compose.koinViewModel
 @Composable
 fun Settings(navigateUp: () -> Unit, viewModel: SettingsViewModel = koinViewModel()) {
     val settingsState by viewModel.settingsState.collectAsStateWithLifecycle()
+    val bluetoothPermission = rememberBluetoothPermissionController(
+        onGranted = { viewModel.setBluetoothEnabled(true) },
+    )
+    val currentBluetoothPermission by rememberUpdatedState(bluetoothPermission)
     val actions = remember(viewModel) {
         SettingsActions(
             setShowHiddenDevices = { viewModel.setShowHiddenDevices(it) },
@@ -54,10 +60,24 @@ fun Settings(navigateUp: () -> Unit, viewModel: SettingsViewModel = koinViewMode
             setHolidayThemesEnabled = { viewModel.setHolidayThemesEnabled(it) },
             setHolidayThemeOverride = { viewModel.setHolidayThemeOverride(it) },
             setSoundSyncBetaEnabled = { viewModel.setSoundSyncBetaEnabled(it) },
+            setBluetoothEnabled = { enabled ->
+                when {
+                    !enabled -> viewModel.setBluetoothEnabled(false)
+
+                    currentBluetoothPermission.isGranted -> viewModel.setBluetoothEnabled(true)
+
+                    // Turned on only once the permissions are granted (onGranted above)
+                    else -> currentBluetoothPermission.request()
+                }
+            },
         )
     }
     SettingsContent(
-        settingsState = settingsState,
+        // Shown as off while the permissions are missing, even if the preference is still on
+        settingsState = settingsState.copy(
+            isBluetoothEnabled = settingsState.isBluetoothEnabled && bluetoothPermission.isGranted,
+        ),
+        isBluetoothPermissionDenied = bluetoothPermission.isDenied,
         actions = actions,
         navigateUp = navigateUp,
     )
@@ -76,6 +96,7 @@ data class SettingsActions(
     val setHolidayThemesEnabled: (Boolean) -> Unit = {},
     val setHolidayThemeOverride: (HolidayTheme?) -> Unit = {},
     val setSoundSyncBetaEnabled: (Boolean) -> Unit = {},
+    val setBluetoothEnabled: (Boolean) -> Unit = {},
 )
 
 @Composable
@@ -84,6 +105,7 @@ fun SettingsContent(
     navigateUp: () -> Unit,
     modifier: Modifier = Modifier,
     actions: SettingsActions = SettingsActions(),
+    isBluetoothPermissionDenied: Boolean = false,
 ) {
     Scaffold(
         modifier = modifier,
@@ -115,6 +137,11 @@ fun SettingsContent(
                         setShowHiddenDevices = actions.setShowHiddenDevices,
                         setAutoDiscover = actions.setAutoDiscover,
                         setShowOfflineDevicesLast = actions.setShowOfflineDevicesLast,
+                    )
+                    BluetoothOptions(
+                        isBluetoothEnabled = settingsState.isBluetoothEnabled,
+                        isPermissionDenied = isBluetoothPermissionDenied,
+                        setBluetoothEnabled = actions.setBluetoothEnabled,
                     )
                     ThemeOptions(
                         currentTheme = settingsState.theme,
@@ -231,6 +258,44 @@ fun ListingOptions(
                 label = stringResource(R.string.show_offline_devices_last),
                 checked = showOfflineDevicesLast,
                 onCheckedChange = setShowOfflineDevicesLast,
+            )
+        }
+    }
+}
+
+@Composable
+fun BluetoothOptions(
+    isBluetoothEnabled: Boolean,
+    isPermissionDenied: Boolean,
+    setBluetoothEnabled: (Boolean) -> Unit,
+) {
+    val description = when {
+        isPermissionDenied -> stringResource(R.string.bluetooth_permission_denied)
+
+        // Android 11 and earlier ask for location access to scan for Bluetooth devices
+        Build.VERSION.SDK_INT < Build.VERSION_CODES.S ->
+            stringResource(R.string.enable_bluetooth_description) + "\n" +
+                stringResource(R.string.enable_bluetooth_location_note)
+
+        else -> stringResource(R.string.enable_bluetooth_description)
+    }
+    Card(
+        modifier = Modifier
+            .padding(horizontal = 16.dp, vertical = 8.dp)
+            .winterHolidayCardDecoration(seed = 15),
+        colors = holidayCardColors(),
+    ) {
+        Column(modifier = Modifier.padding(12.dp)) {
+            Text(
+                stringResource(R.string.bluetooth_options),
+                style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.primary,
+            )
+            SwitchRow(
+                label = stringResource(R.string.enable_bluetooth),
+                checked = isBluetoothEnabled,
+                onCheckedChange = setBluetoothEnabled,
+                description = description,
             )
         }
     }

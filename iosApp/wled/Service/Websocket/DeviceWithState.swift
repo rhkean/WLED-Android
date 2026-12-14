@@ -23,6 +23,11 @@ final class DeviceWithState: Identifiable {
     var stateInfo: DeviceStateInfo?
     var websocketStatus: WebsocketStatus = .disconnected
     var availableUpdateVersion: String?
+    /// How the device is reached: Wi-Fi or BLE (with its signal), and whether it needs re-pairing.
+    var link = ConnectionLink(transport: .wifi, bleRssi: nil, needsRePairing: false)
+
+    /// What the board sends to all phones nearby, while it isn't connected but in range.
+    var broadcast: BleBroadcast?
 
     nonisolated let id: String
 
@@ -37,12 +42,39 @@ final class DeviceWithState: Identifiable {
         return websocketStatus == .connected
     }
 
+    /// Not connected, but in range: `state` is current.
+    var isNearby: Bool {
+        return !isOnline && broadcast != nil
+    }
+
+    /// In range, but another phone is connected to it over BLE, so this one can't.
+    var isInUseElsewhere: Bool {
+        return !isOnline && broadcast?.isBusy == true
+    }
+
+    /// The device's state as far as known: what it broadcasts while nearby, otherwise the last one received.
+    var state: Shared.State? {
+        return (isNearby ? broadcast?.state : nil) ?? stateInfo?.state
+    }
+
     var isAPMode: Bool {
         return device.macAddress == DeviceKt.AP_MODE_MAC_ADDRESS
     }
 
     var hasUpdateAvailable: Bool {
         return !(availableUpdateVersion ?? "").isEmpty
+    }
+
+    /// The shared representation, for `:shared`'s functions.
+    var shared: Shared.DeviceWithState {
+        Shared.DeviceWithState(
+            device: device,
+            stateInfo: stateInfo,
+            websocketStatus: websocketStatus,
+            updateVersionTag: availableUpdateVersion,
+            link: link,
+            broadcast: broadcast
+        )
     }
 
     // MARK: - Helper Functions
@@ -64,9 +96,9 @@ final class DeviceWithState: Identifiable {
     // MARK: Color handling
 
     var currentColor: Color {
-        let uiColor = UIColor(rgb: Int(device.getColor(state: stateInfo?.state)))
+        let uiColor = UIColor(rgb: Int(device.getColor(state: state)))
 
-        if isOnline {
+        if isOnline || isNearby {
             return Color(uiColor)
         }
 

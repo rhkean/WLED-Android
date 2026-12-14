@@ -19,7 +19,8 @@ extension Device {
         customName: String = "",
         skipUpdateTag: String = "",
         branch: Branch = .unknown,
-        lastSeen: Int64 = Int64(Date().timeIntervalSince1970 * 1000)
+        lastSeen: Int64 = Int64(Date().timeIntervalSince1970 * 1000),
+        bleId: String? = nil
     ) {
         self.init(
             macAddress: macAddress,
@@ -30,10 +31,13 @@ extension Device {
             skipUpdateTag: skipUpdateTag,
             branch: branch,
             lastSeen: lastSeen,
-            repositoryId: Repository.companion.DEFAULT_ID
+            repositoryId: Repository.companion.DEFAULT_ID,
+            bleId: bleId
         )
     }
 
+    /// Returns a copy with the given fields changed. `bleId` is always kept: pairing sets it through
+    /// `DeviceRepository.updateBleId`, so editing a device here never erases its Bluetooth pairing.
     func copy(
         macAddress: String? = nil,
         address: String? = nil,
@@ -54,7 +58,8 @@ extension Device {
             skipUpdateTag: skipUpdateTag ?? self.skipUpdateTag,
             branch: branch ?? self.branch,
             lastSeen: lastSeen ?? self.lastSeen,
-            repositoryId: repositoryId ?? self.repositoryId
+            repositoryId: repositoryId ?? self.repositoryId,
+            bleId: self.bleId
         )
     }
 
