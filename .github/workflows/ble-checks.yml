@@ -13,7 +13,7 @@ on:
   workflow_dispatch:
 
 env:
-  TARGET_REF: ci/ios-page
+  TARGET_REF: feature/ble-transport
   # Re-record reference images that no longer match (and upload them as artifacts)
   RECORD_ANDROID_SCREENSHOTS: 'false'
   RECORD_IOS_SNAPSHOTS: 'false'
