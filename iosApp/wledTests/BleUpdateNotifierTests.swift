@@ -1,6 +1,7 @@
 import Foundation
 import Shared
 import Testing
+import UserNotifications
 @testable import WLED
 
 struct BleUpdateNotifierTests {
