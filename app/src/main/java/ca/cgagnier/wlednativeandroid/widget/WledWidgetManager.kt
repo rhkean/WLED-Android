@@ -15,6 +15,7 @@ import ca.cgagnier.wlednativeandroid.model.createWidgetSnapshotFromState
 import ca.cgagnier.wlednativeandroid.model.resolveDeviceName
 import ca.cgagnier.wlednativeandroid.model.wledapi.JsonPost
 import ca.cgagnier.wlednativeandroid.model.wledapi.State
+import ca.cgagnier.wlednativeandroid.repository.ConnectionPreference
 import ca.cgagnier.wlednativeandroid.repository.DeviceRepository
 import ca.cgagnier.wlednativeandroid.service.api.DeviceApiFactory
 import ca.cgagnier.wlednativeandroid.service.ble.BleBroadcast
@@ -74,6 +75,7 @@ internal object GlanceWidgetStorage : WidgetStorage {
 /**
  * @param readBroadcast Listens for the broadcast of the board with this BLE id ([BleBroadcastReader.read]).
  * @param sendOverBle Changes the device's state over BLE and returns the new one ([BleStateSender.send]).
+ * @param connectionPreference Whether devices paired over BLE may use Wi-Fi.
  */
 class WledWidgetManager internal constructor(
     private val deviceApiFactory: DeviceApiFactory,
@@ -81,13 +83,22 @@ class WledWidgetManager internal constructor(
     private val widgetStorage: WidgetStorage,
     private val readBroadcast: suspend (bleId: String) -> BleBroadcast?,
     private val sendOverBle: suspend (device: Device, patch: JsonPost) -> State?,
+    private val connectionPreference: suspend () -> ConnectionPreference = { ConnectionPreference.PreferWifi },
 ) {
     constructor(
         deviceApiFactory: DeviceApiFactory,
         deviceRepository: DeviceRepository,
         readBroadcast: suspend (bleId: String) -> BleBroadcast?,
         sendOverBle: suspend (device: Device, patch: JsonPost) -> State?,
-    ) : this(deviceApiFactory, deviceRepository, GlanceWidgetStorage, readBroadcast, sendOverBle)
+        connectionPreference: suspend () -> ConnectionPreference,
+    ) : this(
+        deviceApiFactory,
+        deviceRepository,
+        GlanceWidgetStorage,
+        readBroadcast,
+        sendOverBle,
+        connectionPreference,
+    )
 
     companion object {
         private const val TAG = "WledWidgetManager"
@@ -219,7 +230,7 @@ class WledWidgetManager internal constructor(
     suspend fun toggleOverBle(context: Context, glanceId: GlanceId, targetState: Boolean, requestedAtMillis: Long) {
         val stateData = widgetStorage.getWidgetState(context, glanceId) ?: return
         val device = deviceRepository.findDeviceByMacAddress(stateData.macAddress) ?: return
-        delay(WIFI_HEAD_START_MILLIS)
+        if (connectionPreference().allowsWifi(device)) delay(WIFI_HEAD_START_MILLIS)
         // An update alone isn't enough: a refresh that was still running may have brought the old state
         val isUpdated = isUpdatedSince(context, glanceId, stateData, requestedAtMillis)
         if (isUpdated && widgetStorage.getWidgetState(context, glanceId)?.isOn == targetState) return
@@ -287,13 +298,17 @@ class WledWidgetManager internal constructor(
         return widgetData.withSnapshot(snapshot.copy(bleRssi = bleRssi))
     }
 
-    /** Sends [jsonPost] over Wi-Fi and returns the device's new state; null when it gives no usable answer. */
+    /**
+     * Sends [jsonPost] over Wi-Fi and returns the device's new state; null when it gives no usable answer, or may only
+     * be reached over BLE.
+     */
     private suspend fun sendRequest(
         context: Context,
         widgetData: WidgetStateData,
         device: Device?,
         jsonPost: JsonPost = JsonPost(verbose = true),
     ): WidgetStateData? {
+        if (device != null && !connectionPreference().allowsWifi(device)) return null
         val targetAddress = device?.address ?: widgetData.address
         val response = try {
             deviceApiFactory.create(targetAddress, WIDGET_REQUEST_TIMEOUT_SECONDS).postJson(jsonPost)

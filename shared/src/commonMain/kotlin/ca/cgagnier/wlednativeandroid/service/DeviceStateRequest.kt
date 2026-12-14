@@ -3,6 +3,7 @@ package ca.cgagnier.wlednativeandroid.service
 import ca.cgagnier.wlednativeandroid.model.Device
 import ca.cgagnier.wlednativeandroid.model.wledapi.JsonPost
 import ca.cgagnier.wlednativeandroid.model.wledapi.State
+import ca.cgagnier.wlednativeandroid.repository.ConnectionPreference
 import ca.cgagnier.wlednativeandroid.service.api.DeviceApiFactory
 import ca.cgagnier.wlednativeandroid.service.ble.BleBroadcast
 import co.touchlab.kermit.Logger
@@ -26,7 +27,8 @@ class ReachedState(val state: State, val bleRssi: Int? = null, val isApplied: Bo
 
 /**
  * Reads or changes a device's state once, e.g. for a widget while the app isn't open: over Wi-Fi, and also over BLE
- * when that takes longer than [WIFI_HEAD_START]. The first result counts.
+ * when that takes longer than [WIFI_HEAD_START]. The first result counts. Wi-Fi isn't used when the
+ * [connectionPreference] forbids it.
  *
  * @param sendOverWifi Posts to the device at an address; null without a usable answer.
  * @param readBroadcast Listens for the broadcast of the board with a BLE id.
@@ -36,13 +38,15 @@ class DeviceStateRequest(
     private val sendOverWifi: suspend (address: String, patch: JsonPost) -> State?,
     private val readBroadcast: suspend (bleId: String) -> BleBroadcast? = { null },
     private val sendOverBle: suspend (device: Device, patch: JsonPost) -> State? = { _, _ -> null },
+    private val connectionPreference: suspend () -> ConnectionPreference = { ConnectionPreference.PreferWifi },
 ) {
     /**
      * @param device Null when the app doesn't know the device (any more): then only Wi-Fi is used.
      * @return null when the device can't be reached.
      */
     suspend fun send(device: Device?, address: String, patch: JsonPost): ReachedState? = coroutineScope {
-        val wifi = async { if (address.isEmpty()) null else sendOverWifi(address, patch)?.let { ReachedState(it) } }
+        val canUseWifi = address.isNotEmpty() && (device == null || connectionPreference().allowsWifi(device))
+        val wifi = async { if (canUseWifi) sendOverWifi(address, patch)?.let { ReachedState(it) } else null }
         withTimeoutOrNull(WIFI_HEAD_START) { wifi.await() }?.let { return@coroutineScope it }
         val bleId = device?.bleId
         if (bleId.isNullOrEmpty()) return@coroutineScope wifi.await()

@@ -19,6 +19,7 @@ import ca.cgagnier.wlednativeandroid.service.ble.BleBroadcast
  * @property updateVersionTag The newer release tag available for this device, or null if up to date.
  * @property link How the device is reached (Wi-Fi or BLE, BLE signal, re-pairing needed).
  * @property broadcast What the board last sent to all phones nearby, while it isn't connected but in range.
+ * @property isWifiAllowed False when the user chose to reach the device over BLE only.
  */
 data class DeviceWithState(
     val device: Device,
@@ -27,6 +28,7 @@ data class DeviceWithState(
     val updateVersionTag: String? = null,
     val link: ConnectionLink = ConnectionLink(),
     val broadcast: BleBroadcast? = null,
+    val isWifiAllowed: Boolean = true,
 ) {
     /** For Swift, which doesn't get Kotlin's default arguments: a device reached over Wi-Fi. */
     constructor(

@@ -1,6 +1,7 @@
 package ca.cgagnier.wlednativeandroid.di
 
 import ca.cgagnier.wlednativeandroid.domain.AddressValidator
+import ca.cgagnier.wlednativeandroid.repository.UserPreferencesRepository
 import ca.cgagnier.wlednativeandroid.service.DeviceConnectionManager
 import ca.cgagnier.wlednativeandroid.service.DeviceFirstContactService
 import ca.cgagnier.wlednativeandroid.service.ble.BLE_HTTP_CLIENT
@@ -56,6 +57,7 @@ internal val sharedDomainModule: Module
                 backgroundDispatcher = get(DEFAULT_DISPATCHER),
                 ioDispatcher = get(IO_DISPATCHER),
                 config = get(),
+                connectionPreference = get<UserPreferencesRepository>().activeConnectionPreference,
             )
         } onClose {
             it?.destroy()

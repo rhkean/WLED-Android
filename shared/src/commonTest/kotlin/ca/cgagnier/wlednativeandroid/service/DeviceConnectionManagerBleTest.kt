@@ -2,6 +2,7 @@ package ca.cgagnier.wlednativeandroid.service
 
 import ca.cgagnier.wlednativeandroid.model.Device
 import ca.cgagnier.wlednativeandroid.model.wledapi.DeviceStateInfo
+import ca.cgagnier.wlednativeandroid.repository.ConnectionPreference
 import ca.cgagnier.wlednativeandroid.service.ble.BleBroadcast
 import ca.cgagnier.wlednativeandroid.service.ble.BleMessage
 import ca.cgagnier.wlednativeandroid.service.ble.BleProtocol
@@ -12,6 +13,7 @@ import ca.cgagnier.wlednativeandroid.service.websocket.DeviceTransport
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.async
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.launch
@@ -70,6 +72,35 @@ class DeviceConnectionManagerBleTest {
         advanceUntilIdle()
 
         assertEquals(1, oldConnection.destroyCallCount)
+    }
+
+    @Test
+    fun choosingBluetoothOnlyStopsUsingWifi() = runTest {
+        val preference = MutableStateFlow(ConnectionPreference.PreferWifi)
+        val manager = createTestManager(store, factory, connectionPreference = preference)
+        store.allDevicesFlow.value = listOf(Device(macAddress = MAC, address = ADDRESS, bleId = BLE_ID))
+        advanceUntilIdle()
+        assertTrue(manager.allDevicesWithState.value.single().isWifiAllowed)
+
+        preference.value = ConnectionPreference.BluetoothOnly
+        advanceUntilIdle()
+
+        assertEquals(1, factory.createdConnections.getValue(ADDRESS).destroyCallCount)
+        assertEquals(1, factory.createdConnections.getValue("").connectCallCount)
+        val device = manager.allDevicesWithState.value.single()
+        assertFalse(device.isWifiAllowed)
+        assertEquals(ADDRESS, device.device.address)
+    }
+
+    @Test
+    fun withBluetoothOnlyAnUnpairedDeviceKeepsWifi() = runTest {
+        val preference = MutableStateFlow(ConnectionPreference.BluetoothOnly)
+        val manager = createTestManager(store, factory, connectionPreference = preference)
+        store.allDevicesFlow.value = listOf(Device(macAddress = MAC, address = ADDRESS))
+        advanceUntilIdle()
+
+        assertEquals(setOf(ADDRESS), factory.createdConnections.keys)
+        assertTrue(manager.allDevicesWithState.value.single().isWifiAllowed)
     }
 
     @Test

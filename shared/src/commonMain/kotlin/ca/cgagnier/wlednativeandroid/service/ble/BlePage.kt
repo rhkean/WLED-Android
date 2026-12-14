@@ -25,7 +25,7 @@ fun isBlePageHost(host: String?): Boolean = host?.endsWith(BLE_PAGE_HOST_SUFFIX,
 
 /**
  * The address to load for [device]: [blePageUrl] while it is reached over BLE, otherwise its Wi-Fi address.
- * Changes when the device's connection switches between Wi-Fi and BLE.
+ * Changes when the device's connection switches between Wi-Fi and BLE. Always [blePageUrl] when Wi-Fi isn't allowed.
  *
  * @param displayedUrl The address loaded now, if any: the device's page stays when the connection is lost.
  */
@@ -34,6 +34,7 @@ fun devicePageUrl(device: Device, state: DeviceWithState?, displayedUrl: String?
     val wifiUrl = device.getDeviceUrl()
     val isOverBle = when {
         state == null -> false
+        !state.isWifiAllowed -> true
         state.isOnline -> state.link.transport == DeviceTransport.BLE
         displayedUrl == bleUrl || displayedUrl == wifiUrl -> displayedUrl == bleUrl
         else -> state.isNearby && !state.isInUseElsewhere // Will be connected over BLE for the page

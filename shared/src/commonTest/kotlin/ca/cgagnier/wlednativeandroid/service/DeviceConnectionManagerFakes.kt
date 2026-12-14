@@ -4,6 +4,7 @@ import ca.cgagnier.wlednativeandroid.model.Branch
 import ca.cgagnier.wlednativeandroid.model.Device
 import ca.cgagnier.wlednativeandroid.model.wledapi.DeviceStateInfo
 import ca.cgagnier.wlednativeandroid.model.wledapi.State
+import ca.cgagnier.wlednativeandroid.repository.ConnectionPreference
 import ca.cgagnier.wlednativeandroid.repository.DeviceStore
 import ca.cgagnier.wlednativeandroid.service.ble.BleMessage
 import ca.cgagnier.wlednativeandroid.service.update.RepositoryIdResolver
@@ -23,6 +24,7 @@ import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.job
 import kotlinx.coroutines.test.StandardTestDispatcher
@@ -189,6 +191,7 @@ internal fun TestScope.createTestManager(
     store: FakeDeviceStore,
     factory: FakeDeviceConnectionFactory,
     config: DeviceConnectionManagerConfig = DeviceConnectionManagerConfig(),
+    connectionPreference: Flow<ConnectionPreference> = flowOf(ConnectionPreference.PreferWifi),
 ): DeviceConnectionManager {
     val testDispatcher = StandardTestDispatcher(testScheduler)
     val scope = CoroutineScope(testDispatcher + SupervisorJob())
@@ -203,6 +206,7 @@ internal fun TestScope.createTestManager(
         backgroundDispatcher = testDispatcher,
         ioDispatcher = testDispatcher,
         config = config,
+        connectionPreference = connectionPreference,
         timeProvider = { testScheduler.currentTime },
     )
 }

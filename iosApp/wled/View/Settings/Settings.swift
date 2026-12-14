@@ -17,6 +17,7 @@ struct Settings: View {
     @Binding var holidayThemeOverride: HolidayTheme?
     @Binding var soundSyncBetaEnabled: Bool
     @Binding var bluetoothEnabled: Bool
+    @Binding var connectionPreference: ConnectionPreference
     /// Bluetooth access was refused; only the Settings app can change it.
     var isBluetoothDenied: Bool = false
     var onOpenAppSettings: (() -> Void)?
@@ -59,6 +60,13 @@ struct Settings: View {
                         Label("Enable Bluetooth (BLE)", systemImage: "dot.radiowaves.left.and.right")
                     }
 
+                    if bluetoothEnabled {
+                        Picker("Connection", selection: $connectionPreference) {
+                            Text("Prefer Wi-Fi").tag(ConnectionPreference.preferWifi)
+                            Text("Bluetooth Only").tag(ConnectionPreference.bluetoothOnly)
+                        }
+                    }
+
                     if isBluetoothDenied, let onOpenAppSettings {
                         Button {
                             onOpenAppSettings()
@@ -71,6 +79,8 @@ struct Settings: View {
                 } footer: {
                     if isBluetoothDenied {
                         Text("Bluetooth access denied. Allow it in the Settings app to use this feature.")
+                    } else if bluetoothEnabled && connectionPreference == .bluetoothOnly {
+                        Text("Devices paired over Bluetooth never use Wi-Fi.")
                     } else {
                         Text("Control devices over Bluetooth when they can't be reached over Wi-Fi.")
                     }
@@ -148,6 +158,7 @@ struct Settings: View {
 
             }
             .animation(.default, value: holidayThemesEnabled)
+            .animation(.default, value: bluetoothEnabled)
             .holidayFormSurface()
             .navigationTitle("Settings")
             .navigationBarTitleDisplayMode(.inline)
@@ -172,6 +183,7 @@ struct Settings: View {
         holidayThemesEnabled: .constant(true),
         holidayThemeOverride: .constant(nil),
         soundSyncBetaEnabled: .constant(false),
-        bluetoothEnabled: .constant(false)
+        bluetoothEnabled: .constant(false),
+        connectionPreference: .constant(.preferWifi)
     )
 }

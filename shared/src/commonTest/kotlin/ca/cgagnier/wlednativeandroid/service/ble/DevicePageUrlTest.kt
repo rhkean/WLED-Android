@@ -77,4 +77,12 @@ class DevicePageUrlTest {
 
         assertEquals(wifiUrl, pageUrl(DeviceTransport.BLE, WebsocketStatus.DISCONNECTED, other))
     }
+
+    @Test
+    fun withoutWifiAllowedThePageIsAlwaysLoadedOverBLE() {
+        val state = DeviceWithState(device, isWifiAllowed = false)
+
+        assertEquals(bleUrl, devicePageUrl(device, state, displayedUrl = null))
+        assertEquals(bleUrl, devicePageUrl(device, state, displayedUrl = wifiUrl))
+    }
 }

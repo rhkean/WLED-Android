@@ -5,6 +5,7 @@ import ca.cgagnier.wlednativeandroid.model.Device
 import ca.cgagnier.wlednativeandroid.model.Version
 import ca.cgagnier.wlednativeandroid.model.wledapi.DeviceStateInfo
 import ca.cgagnier.wlednativeandroid.model.wledapi.State
+import ca.cgagnier.wlednativeandroid.repository.ConnectionPreference
 import ca.cgagnier.wlednativeandroid.repository.DeviceStore
 import ca.cgagnier.wlednativeandroid.repository.RepositoryDao
 import ca.cgagnier.wlednativeandroid.service.ble.BleBroadcast
@@ -39,9 +40,11 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.getAndUpdate
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
@@ -85,6 +88,7 @@ class DeviceConnectionManager(
     backgroundDispatcher: CoroutineDispatcher = Dispatchers.Default,
     private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
     private val config: DeviceConnectionManagerConfig = DeviceConnectionManagerConfig(),
+    connectionPreference: Flow<ConnectionPreference> = flowOf(ConnectionPreference.PreferWifi),
 ) {
     private val managerScope = CoroutineScope(
         coroutineScope.coroutineContext +
@@ -144,8 +148,8 @@ class DeviceConnectionManager(
 
     init {
         managerScope.launch {
-            store.allDevices.collect { devices ->
-                syncDevices(devices)
+            combine(store.allDevices, connectionPreference, ::Pair).collect { (devices, preference) ->
+                syncDevices(devices, preference)
             }
         }
 
@@ -160,13 +164,13 @@ class DeviceConnectionManager(
         }
     }
 
-    private suspend fun syncDevices(newDeviceList: List<Device>) {
+    private suspend fun syncDevices(newDeviceList: List<Device>, preference: ConnectionPreference) {
         val newDeviceMap = newDeviceList.associateBy { it.macAddress }
         val previousStateMap = _allDevicesWithState.value.associateBy { it.device.macAddress }
 
         removeDeletedConnections(newDeviceMap.keys)
-        val toConnect = createOrUpdateConnections(newDeviceMap)
-        mergeDeviceListState(newDeviceList)
+        val toConnect = createOrUpdateConnections(newDeviceMap, preference)
+        mergeDeviceListState(newDeviceList, preference)
         toConnect.forEach { it.connect() }
         recheckModifiedDevicesAsync(newDeviceList, previousStateMap)
     }
@@ -182,7 +186,10 @@ class DeviceConnectionManager(
         toDestroy.forEach { it.destroy() }
     }
 
-    private fun createOrUpdateConnections(newDeviceMap: Map<String, Device>): List<DeviceConnection> {
+    private fun createOrUpdateConnections(
+        newDeviceMap: Map<String, Device>,
+        preference: ConnectionPreference,
+    ): List<DeviceConnection> {
         val toConnect = mutableListOf<DeviceConnection>()
         val toDestroy = mutableListOf<DeviceConnection>()
         val toObserve = mutableListOf<Pair<String, DeviceConnection>>()
@@ -190,19 +197,20 @@ class DeviceConnectionManager(
         synchronized(lock) {
             for ((mac, device) in newDeviceMap) {
                 val existing = sessions[mac]
-                if (existing == null || existing.address != device.address || existing.bleId != device.bleId) {
-                    val newConn = connectionFactory.createConnection(device.address, device.bleId, managerScope)
+                val address = if (preference.allowsWifi(device)) device.address else "" // Without one: BLE only
+                if (existing == null || existing.address != address || existing.bleId != device.bleId) {
+                    val newConn = connectionFactory.createConnection(address, device.bleId, managerScope)
                     if (existing != null) {
-                        logger.d { "Address or BLE id changed for $mac to ${device.address}; reconnecting" }
+                        logger.d { "Address or BLE id changed for $mac to $address; reconnecting" }
                         existing.connectionJob?.cancel()
                         existing.connectionJob = null
                         toDestroy.add(existing.connection)
-                        existing.address = device.address
+                        existing.address = address
                         existing.bleId = device.bleId
                         existing.connection = newConn
                     } else {
                         sessions[mac] = DeviceSession(
-                            address = device.address,
+                            address = address,
                             bleId = device.bleId,
                             connection = newConn,
                             lastSeenPersisted = device.lastSeen,
@@ -229,7 +237,7 @@ class DeviceConnectionManager(
      * as its connection reports them, and a status set with [updateDeviceState] must survive the list arriving
      * again. A new device takes its connection's status.
      */
-    private fun mergeDeviceListState(newDeviceList: List<Device>) {
+    private fun mergeDeviceListState(newDeviceList: List<Device>, preference: ConnectionPreference) {
         val statusByMac = synchronized(lock) {
             for (device in newDeviceList) {
                 val session = sessions[device.macAddress] ?: continue
@@ -257,12 +265,14 @@ class DeviceConnectionManager(
                     current.copy(
                         device = effectiveDevice,
                         updateVersionTag = updateTag,
+                        isWifiAllowed = preference.allowsWifi(device),
                     )
                 } else {
                     DeviceWithState(
                         device = device,
                         stateInfo = null,
                         websocketStatus = statusByMac[device.macAddress] ?: WebsocketStatus.DISCONNECTED,
+                        isWifiAllowed = preference.allowsWifi(device),
                     )
                 }
             }
@@ -542,13 +552,6 @@ class DeviceConnectionManager(
         return if (checkSucceeded) resolvedTag else current.updateVersionTag
     }
 
-    private fun inferBranch(currentBranch: Branch, version: String?): Branch {
-        if (currentBranch != Branch.UNKNOWN || version.isNullOrBlank()) {
-            return currentBranch
-        }
-        return if (version.contains("-b")) Branch.BETA else Branch.STABLE
-    }
-
     fun refreshOfflineDevices() {
         if (_isPaused.value) return
         val offline = synchronized(lock) {
@@ -805,6 +808,13 @@ class DeviceConnectionManager(
         }
         toDestroy.forEach { it.destroy() }
     }
+}
+
+private fun inferBranch(currentBranch: Branch, version: String?): Branch {
+    if (currentBranch != Branch.UNKNOWN || version.isNullOrBlank()) {
+        return currentBranch
+    }
+    return if (version.contains("-b")) Branch.BETA else Branch.STABLE
 }
 
 private fun hasMetadataChanged(current: DeviceWithState, deviceToUse: Device, stateInfo: DeviceStateInfo): Boolean {
