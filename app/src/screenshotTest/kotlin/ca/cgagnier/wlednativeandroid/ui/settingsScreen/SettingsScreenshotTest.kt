@@ -44,8 +44,9 @@ class SettingsScreenshotTest {
         )
     }
 
+    /** High enough to show the whole list. */
     @PreviewTest
-    @Preview(showBackground = true)
+    @Preview(showBackground = true, heightDp = 1200)
     @Composable
     fun SettingsBluetoothOnlyPreview() {
         SettingsPreview(darkTheme = false, isBluetoothEnabled = true)

@@ -75,7 +75,7 @@ internal object GlanceWidgetStorage : WidgetStorage {
 /**
  * @param readBroadcast Listens for the broadcast of the board with this BLE id ([BleBroadcastReader.read]).
  * @param sendOverBle Changes the device's state over BLE and returns the new one ([BleStateSender.send]).
- * @param connectionPreference Whether devices paired over BLE may use Wi-Fi.
+ * @param connectionPreference Whether devices paired over BLE use Wi-Fi or BLE first, or BLE only.
  */
 class WledWidgetManager internal constructor(
     private val deviceApiFactory: DeviceApiFactory,
@@ -173,11 +173,17 @@ class WledWidgetManager internal constructor(
 
     /**
      * Asks the device over Wi-Fi and listens for its broadcast meanwhile: without an answer, the widget shows what the
-     * board broadcasts, and "offline" only when neither arrives.
+     * board broadcasts, and "offline" only when neither arrives. With another [connectionPreference], the device is
+     * only asked over Wi-Fi when its broadcast isn't heard, or never.
      */
     suspend fun refreshWidget(context: Context, glanceId: GlanceId) {
         val stateData = widgetStorage.getWidgetState(context, glanceId) ?: return
         val device = deviceRepository.findDeviceByMacAddress(stateData.macAddress)
+        if (preferenceFor(device) != ConnectionPreference.PreferWifi) {
+            val newData = broadcastState(context, stateData, device) ?: sendRequest(context, stateData, device)
+            updateWidgetsForMacAddress(context, newData ?: stateData.offline())
+            return
+        }
 
         coroutineScope {
             val nearby = async {
@@ -214,6 +220,7 @@ class WledWidgetManager internal constructor(
     suspend fun toggleState(context: Context, glanceId: GlanceId, targetState: Boolean) {
         val stateData = widgetStorage.getWidgetState(context, glanceId) ?: return
         val device = deviceRepository.findDeviceByMacAddress(stateData.macAddress)
+        if (preferenceFor(device) != ConnectionPreference.PreferWifi) return // toggleOverBle() does it
 
         val answer = sendRequest(context, stateData, device, JsonPost(isOn = targetState, verbose = true))
         when {
@@ -225,12 +232,13 @@ class WledWidgetManager internal constructor(
 
     /**
      * Switches the light over BLE unless [toggleState], which runs at the same time, has done it over Wi-Fi. Connecting
-     * takes a few seconds, so the widget shows [targetState] meanwhile, and the real state again if it fails.
+     * takes a few seconds, so the widget shows [targetState] meanwhile, and the real state again if it fails. With BLE
+     * preferred, Wi-Fi is tried when BLE fails.
      */
     suspend fun toggleOverBle(context: Context, glanceId: GlanceId, targetState: Boolean, requestedAtMillis: Long) {
         val stateData = widgetStorage.getWidgetState(context, glanceId) ?: return
         val device = deviceRepository.findDeviceByMacAddress(stateData.macAddress) ?: return
-        if (connectionPreference().allowsWifi(device)) delay(WIFI_HEAD_START_MILLIS)
+        if (preferenceFor(device) == ConnectionPreference.PreferWifi) delay(WIFI_HEAD_START_MILLIS)
         // An update alone isn't enough: a refresh that was still running may have brought the old state
         val isUpdated = isUpdatedSince(context, glanceId, stateData, requestedAtMillis)
         if (isUpdated && widgetStorage.getWidgetState(context, glanceId)?.isOn == targetState) return
@@ -245,13 +253,28 @@ class WledWidgetManager internal constructor(
                 val bleRssi = heard?.bleRssi ?: stateData.bleRssi ?: BleBroadcast.UNKNOWN_RSSI
                 updateWidgetsForMacAddress(context, bleState(context, stateData, device, state, bleRssi))
             } else {
-                val newData = nearby.await() ?: stateData.offline()
-                if (!isUpdatedSince(context, glanceId, stateData, requestedAtMillis)) {
+                val answer = sendWhenBleFailed(context, stateData, device, targetState)
+                val newData = answer ?: nearby.await() ?: stateData.offline()
+                if (answer != null || !isUpdatedSince(context, glanceId, stateData, requestedAtMillis)) {
                     updateWidgetsForMacAddress(context, newData)
                 }
             }
         }
     }
+
+    /** With BLE preferred: switches the light over Wi-Fi. Otherwise [toggleState] has tried it, or it isn't allowed. */
+    private suspend fun sendWhenBleFailed(
+        context: Context,
+        stateData: WidgetStateData,
+        device: Device,
+        targetState: Boolean,
+    ): WidgetStateData? {
+        if (preferenceFor(device) != ConnectionPreference.PreferBluetooth) return null
+        return sendRequest(context, stateData, device, JsonPost(isOn = targetState, verbose = true))
+    }
+
+    private suspend fun preferenceFor(device: Device?): ConnectionPreference =
+        device?.let { connectionPreference().forDevice(it) } ?: ConnectionPreference.PreferWifi
 
     /** Whether the widget was updated after [timeMillis], or shows another device than [stateData] by now. */
     private suspend fun isUpdatedSince(
@@ -308,7 +331,7 @@ class WledWidgetManager internal constructor(
         device: Device?,
         jsonPost: JsonPost = JsonPost(verbose = true),
     ): WidgetStateData? {
-        if (device != null && !connectionPreference().allowsWifi(device)) return null
+        if (preferenceFor(device) == ConnectionPreference.BluetoothOnly) return null
         val targetAddress = device?.address ?: widgetData.address
         val response = try {
             deviceApiFactory.create(targetAddress, WIDGET_REQUEST_TIMEOUT_SECONDS).postJson(jsonPost)

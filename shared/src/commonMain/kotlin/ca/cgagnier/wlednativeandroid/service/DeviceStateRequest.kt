@@ -27,8 +27,8 @@ class ReachedState(val state: State, val bleRssi: Int? = null, val isApplied: Bo
 
 /**
  * Reads or changes a device's state once, e.g. for a widget while the app isn't open: over Wi-Fi, and also over BLE
- * when that takes longer than [WIFI_HEAD_START]. The first result counts. Wi-Fi isn't used when the
- * [connectionPreference] forbids it.
+ * when that takes longer than [WIFI_HEAD_START]. The first result counts. With another [connectionPreference], BLE
+ * comes first, and Wi-Fi is only used when BLE fails, or never.
  *
  * @param sendOverWifi Posts to the device at an address; null without a usable answer.
  * @param readBroadcast Listens for the broadcast of the board with a BLE id.
@@ -45,8 +45,15 @@ class DeviceStateRequest(
      * @return null when the device can't be reached.
      */
     suspend fun send(device: Device?, address: String, patch: JsonPost): ReachedState? = coroutineScope {
-        val canUseWifi = address.isNotEmpty() && (device == null || connectionPreference().allowsWifi(device))
-        val wifi = async { if (canUseWifi) sendOverWifi(address, patch)?.let { ReachedState(it) } else null }
+        val preference = device?.let { connectionPreference().forDevice(it) } ?: ConnectionPreference.PreferWifi
+        if (device != null && preference != ConnectionPreference.PreferWifi) {
+            val overBle = overBle(device, device.bleId.orEmpty(), patch)
+            if (overBle?.isApplied == true || preference == ConnectionPreference.BluetoothOnly) {
+                return@coroutineScope overBle
+            }
+            return@coroutineScope overWifi(address, patch) ?: overBle
+        }
+        val wifi = async { overWifi(address, patch) }
         withTimeoutOrNull(WIFI_HEAD_START) { wifi.await() }?.let { return@coroutineScope it }
         val bleId = device?.bleId
         if (bleId.isNullOrEmpty()) return@coroutineScope wifi.await()
@@ -57,6 +64,9 @@ class DeviceStateRequest(
             ble.cancel()
         }
     }
+
+    private suspend fun overWifi(address: String, patch: JsonPost): ReachedState? =
+        if (address.isEmpty()) null else sendOverWifi(address, patch)?.let { ReachedState(it) }
 
     private suspend fun firstApplied(a: Deferred<ReachedState?>, b: Deferred<ReachedState?>): ReachedState? {
         val (first, other) = select {

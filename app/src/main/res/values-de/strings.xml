@@ -51,6 +51,8 @@
     <string name="enable_bluetooth_description">Geräte über Bluetooth steuern, wenn sie über WLAN nicht erreichbar sind.</string>
     <string name="enable_bluetooth_location_note">Auf dieser Android-Version benötigt Bluetooth Zugriff auf den Standort. WLED verwendet deinen Standort nie.</string>
     <string name="prefer_wifi">WLAN bevorzugen</string>
+    <string name="prefer_bluetooth">Bluetooth bevorzugen</string>
+    <string name="prefer_bluetooth_description">WLAN nur verwenden, wenn ein gekoppeltes Gerät über Bluetooth nicht erreichbar ist.</string>
     <string name="bluetooth_only">Nur Bluetooth</string>
     <string name="bluetooth_only_description">Über Bluetooth gekoppelte Geräte verwenden nie WLAN.</string>
     <string name="bluetooth_permission_denied">Bluetooth-Berechtigung verweigert. Schalte die Option erneut ein, um sie zu erteilen.</string>

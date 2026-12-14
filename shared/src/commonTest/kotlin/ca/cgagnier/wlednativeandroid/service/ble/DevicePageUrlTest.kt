@@ -1,6 +1,7 @@
 package ca.cgagnier.wlednativeandroid.service.ble
 
 import ca.cgagnier.wlednativeandroid.model.Device
+import ca.cgagnier.wlednativeandroid.repository.ConnectionPreference
 import ca.cgagnier.wlednativeandroid.service.websocket.ConnectionLink
 import ca.cgagnier.wlednativeandroid.service.websocket.DeviceTransport
 import ca.cgagnier.wlednativeandroid.service.websocket.DeviceWithState
@@ -78,11 +79,33 @@ class DevicePageUrlTest {
         assertEquals(wifiUrl, pageUrl(DeviceTransport.BLE, WebsocketStatus.DISCONNECTED, other))
     }
 
-    @Test
-    fun withoutWifiAllowedThePageIsAlwaysLoadedOverBLE() {
-        val state = DeviceWithState(device, isWifiAllowed = false)
+    private fun offlinePageUrl(preference: ConnectionPreference, displayedUrl: String?, isBusy: Boolean = false) =
+        devicePageUrl(
+            device,
+            DeviceWithState(
+                device,
+                connectionPreference = preference,
+                broadcast = BleBroadcast(isOn = true, isBusy, brightness = 1, color = listOf(1, 2, 3), rssi = -60)
+                    .takeIf { isBusy },
+            ),
+            displayedUrl,
+        )
 
-        assertEquals(bleUrl, devicePageUrl(device, state, displayedUrl = null))
-        assertEquals(bleUrl, devicePageUrl(device, state, displayedUrl = wifiUrl))
+    @Test
+    fun withBluetoothOnlyThePageIsAlwaysLoadedOverBLE() {
+        val preference = ConnectionPreference.BluetoothOnly
+
+        assertEquals(bleUrl, offlinePageUrl(preference, displayedUrl = null))
+        assertEquals(bleUrl, offlinePageUrl(preference, displayedUrl = wifiUrl))
+        assertEquals(bleUrl, offlinePageUrl(preference, displayedUrl = null, isBusy = true))
+    }
+
+    @Test
+    fun withBLEPreferredAPageIsOpenedOverBLEUnlessAnotherPhoneUsesTheBoard() {
+        val preference = ConnectionPreference.PreferBluetooth
+
+        assertEquals(bleUrl, offlinePageUrl(preference, displayedUrl = null))
+        assertEquals(wifiUrl, offlinePageUrl(preference, displayedUrl = null, isBusy = true))
+        assertEquals(wifiUrl, offlinePageUrl(preference, displayedUrl = wifiUrl))
     }
 }

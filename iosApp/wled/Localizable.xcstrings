@@ -3929,6 +3929,35 @@
         }
       }
     },
+    "Prefer Bluetooth" : {
+      "comment" : "Connection option: Wi-Fi is used when Bluetooth can't reach the device.",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bluetooth bevorzugen"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Prefer Bluetooth"
+          }
+        },
+        "fr-CA" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Préférer le Bluetooth"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "优先使用蓝牙"
+          }
+        }
+      }
+    },
     "Prefer Wi-Fi" : {
       "comment" : "Connection option: Bluetooth is used when Wi-Fi can't reach the device.",
       "localizations" : {
@@ -6292,6 +6321,35 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "更新 %@ 失败"
+          }
+        }
+      }
+    },
+    "Use Wi-Fi only when a paired device can't be reached over Bluetooth." : {
+      "comment" : "Footer shown while the Prefer Bluetooth option is chosen.",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "WLAN nur verwenden, wenn ein gekoppeltes Gerät über Bluetooth nicht erreichbar ist."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Use Wi-Fi only when a paired device can't be reached over Bluetooth."
+          }
+        },
+        "fr-CA" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Utiliser le Wi-Fi seulement si un appareil jumelé n'est pas joignable par Bluetooth."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "仅当已配对的设备无法通过蓝牙连接时才使用 Wi-Fi。"
           }
         }
       }

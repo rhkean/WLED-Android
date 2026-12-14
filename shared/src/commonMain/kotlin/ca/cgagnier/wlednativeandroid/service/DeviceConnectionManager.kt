@@ -13,6 +13,7 @@ import ca.cgagnier.wlednativeandroid.service.ble.BleBroadcasts
 import ca.cgagnier.wlednativeandroid.service.ble.BleConnection
 import ca.cgagnier.wlednativeandroid.service.ble.BleMessage
 import ca.cgagnier.wlednativeandroid.service.ble.BleUsers
+import ca.cgagnier.wlednativeandroid.service.ble.isWaitingForBle
 import ca.cgagnier.wlednativeandroid.service.update.RepositoryIdResolver
 import ca.cgagnier.wlednativeandroid.service.update.UpdateTagResolver
 import ca.cgagnier.wlednativeandroid.service.update.explicitRepository
@@ -105,21 +106,6 @@ class DeviceConnectionManager(
     /** Number of requests over BLE that wait for their answer: [onBackground] lets them finish. */
     private val runningBleRequests = MutableStateFlow(0)
 
-    private class DeviceSession(
-        var address: String,
-        var bleId: String?,
-        var connection: DeviceConnection,
-        var connectionJob: Job? = null,
-        var updateCheckJob: Job? = null,
-        var lastSeenPersisted: Long = 0L,
-        var nextUpdateCheckAt: Long = 0L,
-    ) {
-        fun cancelJobs() {
-            connectionJob?.cancel()
-            updateCheckJob?.cancel()
-        }
-    }
-
     private val pendingChanges = PendingChanges(managerScope) { mac, reported ->
         updateDevice(mac) { it.copy(stateInfo = reported) }
     }
@@ -197,21 +183,19 @@ class DeviceConnectionManager(
         synchronized(lock) {
             for ((mac, device) in newDeviceMap) {
                 val existing = sessions[mac]
-                val address = if (preference.allowsWifi(device)) device.address else "" // Without one: BLE only
-                if (existing == null || existing.address != address || existing.bleId != device.bleId) {
-                    val newConn = connectionFactory.createConnection(address, device.bleId, managerScope)
+                val devicePreference = preference.forDevice(device)
+                if (existing == null || !existing.isFor(device, devicePreference)) {
+                    val newConn = connectionFactory
+                        .createConnection(device.address, device.bleId, managerScope, devicePreference)
                     if (existing != null) {
-                        logger.d { "Address or BLE id changed for $mac to $address; reconnecting" }
-                        existing.connectionJob?.cancel()
-                        existing.connectionJob = null
+                        logger.d { "Address, BLE id or preference changed for $mac to ${device.address}; reconnecting" }
                         toDestroy.add(existing.connection)
-                        existing.address = address
-                        existing.bleId = device.bleId
-                        existing.connection = newConn
+                        existing.replaceConnection(newConn, device, devicePreference)
                     } else {
                         sessions[mac] = DeviceSession(
-                            address = address,
+                            address = device.address,
                             bleId = device.bleId,
+                            preference = devicePreference,
                             connection = newConn,
                             lastSeenPersisted = device.lastSeen,
                         )
@@ -265,14 +249,14 @@ class DeviceConnectionManager(
                     current.copy(
                         device = effectiveDevice,
                         updateVersionTag = updateTag,
-                        isWifiAllowed = preference.allowsWifi(device),
+                        connectionPreference = preference.forDevice(device),
                     )
                 } else {
                     DeviceWithState(
                         device = device,
                         stateInfo = null,
                         websocketStatus = statusByMac[device.macAddress] ?: WebsocketStatus.DISCONNECTED,
-                        isWifiAllowed = preference.allowsWifi(device),
+                        connectionPreference = preference.forDevice(device),
                     )
                 }
             }
@@ -649,14 +633,14 @@ class DeviceConnectionManager(
 
     /**
      * A BLE scan saw the board with [bleId]: its [broadcast] is shown while the device isn't connected, and the
-     * device's connection is told ([DeviceConnection.onBleSeenNearby]).
+     * device's connection is told ([DeviceConnection.onBleSeenNearby]), also when BLE is preferred to its Wi-Fi.
      */
     fun onBleSeenNearby(bleId: String, broadcast: BleBroadcast? = null) {
-        val (mac, connection) = synchronized(lock) {
-            sessions.entries.firstOrNull { it.value.bleId.equals(bleId, ignoreCase = true) }
-                ?.let { it.key to it.value.connection }
+        val (mac, session) = synchronized(lock) {
+            sessions.entries.firstOrNull { it.value.bleId.equals(bleId, ignoreCase = true) }?.toPair()
         } ?: return
-        if (connection.status.value == WebsocketStatus.CONNECTED) return
+        val connection = session.connection
+        if (!isWaitingForBle(connection.status.value, connection.link.value, session.preference)) return
         val isBusy = broadcast != null && broadcasts.onSeen(mac, broadcast, connection.isConnectingOverBle)
         connection.onBleSeenNearby(isBusy)
     }
@@ -807,6 +791,36 @@ class DeviceConnectionManager(
             connections
         }
         toDestroy.forEach { it.destroy() }
+    }
+}
+
+/** A listed device's connection, and what the manager keeps about it. */
+private class DeviceSession(
+    var address: String,
+    var bleId: String?,
+    var preference: ConnectionPreference,
+    var connection: DeviceConnection,
+    var lastSeenPersisted: Long,
+) {
+    var connectionJob: Job? = null
+    var updateCheckJob: Job? = null
+    var nextUpdateCheckAt: Long = 0L
+
+    fun isFor(device: Device, preference: ConnectionPreference): Boolean =
+        address == device.address && bleId == device.bleId && this.preference == preference
+
+    fun replaceConnection(connection: DeviceConnection, device: Device, preference: ConnectionPreference) {
+        connectionJob?.cancel()
+        connectionJob = null
+        address = device.address
+        bleId = device.bleId
+        this.preference = preference
+        this.connection = connection
+    }
+
+    fun cancelJobs() {
+        connectionJob?.cancel()
+        updateCheckJob?.cancel()
     }
 }
 

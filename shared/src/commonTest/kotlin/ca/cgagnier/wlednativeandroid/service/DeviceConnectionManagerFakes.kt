@@ -153,10 +153,17 @@ internal class FakeDeviceConnection(val address: String) : DeviceConnection {
 internal class FakeDeviceConnectionFactory : DeviceConnectionFactory {
     val createdConnections = mutableMapOf<String, FakeDeviceConnection>()
     val requestedBleIds = mutableListOf<String?>()
+    val requestedPreferences = mutableListOf<ConnectionPreference>()
     var onConnectionCreated: ((FakeDeviceConnection) -> Unit)? = null
 
-    override fun createConnection(address: String, bleId: String?, scope: CoroutineScope): DeviceConnection {
+    override fun createConnection(
+        address: String,
+        bleId: String?,
+        scope: CoroutineScope,
+        preference: ConnectionPreference,
+    ): DeviceConnection {
         requestedBleIds += bleId
+        requestedPreferences += preference
         val connection = FakeDeviceConnection(address)
         onConnectionCreated?.invoke(connection)
         createdConnections[address] = connection

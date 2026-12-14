@@ -97,6 +97,7 @@ struct Settings: View {
                     if bluetoothEnabled {
                         Picker("Connection", selection: $connectionPreference) {
                             Text("Prefer Wi-Fi").tag(ConnectionPreference.preferWifi)
+                            Text("Prefer Bluetooth").tag(ConnectionPreference.preferBluetooth)
                             Text("Bluetooth Only").tag(ConnectionPreference.bluetoothOnly)
                         }
                     }
@@ -117,6 +118,8 @@ struct Settings: View {
                             Text("Bluetooth access denied. Allow it in the Settings app to use this feature.")
                         } else if bluetoothEnabled && connectionPreference == .bluetoothOnly {
                             Text("Devices paired over Bluetooth never use Wi-Fi.")
+                        } else if bluetoothEnabled && connectionPreference == .preferBluetooth {
+                            Text("Use Wi-Fi only when a paired device can't be reached over Bluetooth.")
                         } else {
                             Text("Control devices over Bluetooth when they can't be reached over Wi-Fi.")
                         }

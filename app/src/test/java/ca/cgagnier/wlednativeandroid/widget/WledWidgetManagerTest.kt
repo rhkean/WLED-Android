@@ -286,6 +286,34 @@ class WledWidgetManagerTest {
     }
 
     @Test
+    fun `with BLE preferred the widget uses Wi-Fi when BLE fails`() = runTest {
+        val glanceId = registerPairedWidget(answer = onlineState(isOn = true))
+        connectionPreference = ConnectionPreference.PreferBluetooth
+
+        widgetManager.toggleOverBle(context, glanceId, targetState = true, requestedAtMillis = Long.MAX_VALUE)
+
+        val saved = widgetStorage.savedUpdates.getValue(glanceId)
+        assertTrue(saved.isOnline)
+        assertTrue(saved.isOn)
+        assertNull(saved.bleRssi)
+    }
+
+    @Test
+    fun `with BLE preferred a refresh asks over Wi-Fi only when the broadcast isn't heard`() = runTest {
+        val glanceId = registerPairedWidget(answer = onlineState(isOn = false))
+        connectionPreference = ConnectionPreference.PreferBluetooth
+        readBroadcast = { broadcast.copy(isOn = true) }
+
+        widgetManager.refreshWidget(context, glanceId)
+        assertTrue(widgetStorage.savedUpdates.getValue(glanceId).isOn)
+
+        readBroadcast = { null }
+        widgetManager.refreshWidget(context, glanceId)
+        assertFalse(widgetStorage.savedUpdates.getValue(glanceId).isOn)
+        assertTrue(widgetStorage.savedUpdates.getValue(glanceId).isOnline)
+    }
+
+    @Test
     fun `toggleOverBle shows the real state again when the board can't be reached`() = runTest {
         val glanceId = registerPairedWidget(answer = null)
         readBroadcast = { broadcast.copy(isOn = false) }

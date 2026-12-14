@@ -52,6 +52,8 @@
     <string name="enable_bluetooth_description">Contrôler les appareils par Bluetooth lorsqu\'ils ne sont pas joignables par Wi-Fi.</string>
     <string name="enable_bluetooth_location_note">Sur cette version d\'Android, le Bluetooth nécessite l\'accès à la position. WLED n\'utilise jamais votre position.</string>
     <string name="prefer_wifi">Préférer le Wi-Fi</string>
+    <string name="prefer_bluetooth">Préférer le Bluetooth</string>
+    <string name="prefer_bluetooth_description">Utiliser le Wi-Fi seulement si un appareil jumelé n\'est pas joignable par Bluetooth.</string>
     <string name="bluetooth_only">Bluetooth uniquement</string>
     <string name="bluetooth_only_description">Les appareils jumelés par Bluetooth n\'utilisent jamais le Wi-Fi.</string>
     <string name="bluetooth_permission_denied">Autorisation Bluetooth refusée. Réactivez l\'option pour l\'accorder.</string>

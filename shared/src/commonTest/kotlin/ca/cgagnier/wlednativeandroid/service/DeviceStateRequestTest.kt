@@ -67,6 +67,24 @@ class DeviceStateRequestTest {
     }
 
     @Test
+    fun withBluetoothOnlyWifiIsNotUsedWhenBleFails() = runTest {
+        val reached = request(wifi = dark, wifiTime = 0, preference = ConnectionPreference.BluetoothOnly)
+            .send(paired, ADDRESS, turnOff)
+
+        assertNull(reached)
+    }
+
+    @Test
+    fun withBlePreferredWifiIsUsedWhenBleFails() = runTest {
+        val preference = ConnectionPreference.PreferBluetooth
+
+        val overBle = request(wifi = light, wifiTime = 0, ble = dark, preference = preference)
+        assertEquals(dark, overBle.send(paired, ADDRESS, turnOff)?.state)
+        val overWifi = request(wifi = light, wifiTime = 0, preference = preference)
+        assertEquals(light, overWifi.send(paired, ADDRESS, turnOff)?.state)
+    }
+
+    @Test
     fun withBluetoothOnlyAnUnpairedDeviceUsesWifi() = runTest {
         val preference = ConnectionPreference.BluetoothOnly
         val reached = request(wifi = dark, wifiTime = 100, preference = preference)

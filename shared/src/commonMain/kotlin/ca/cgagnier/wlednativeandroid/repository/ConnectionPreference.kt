@@ -9,9 +9,13 @@ enum class ConnectionPreference {
     /** BLE is used when Wi-Fi can't reach the device. */
     PreferWifi,
 
+    /** Wi-Fi is used when BLE can't reach the device: out of range, or another phone is connected to it. */
+    PreferBluetooth,
+
     /** Wi-Fi is never used: out of Bluetooth range, the device is offline. */
     BluetoothOnly,
     ;
 
-    fun allowsWifi(device: Device): Boolean = this != BluetoothOnly || device.bleId.isNullOrEmpty()
+    /** The preference that counts for [device]. */
+    fun forDevice(device: Device): ConnectionPreference = if (device.bleId.isNullOrEmpty()) PreferWifi else this
 }

@@ -377,6 +377,7 @@ private fun BluetoothOptions(settingsState: SettingsState, isPermissionDenied: B
     val connectionPreference = settingsState.connectionPreference
     val preferences = listOf(
         ConnectionPreference.PreferWifi to stringResource(R.string.prefer_wifi),
+        ConnectionPreference.PreferBluetooth to stringResource(R.string.prefer_bluetooth),
         ConnectionPreference.BluetoothOnly to stringResource(R.string.bluetooth_only),
     )
     val description = when {
@@ -384,6 +385,9 @@ private fun BluetoothOptions(settingsState: SettingsState, isPermissionDenied: B
 
         isBluetoothEnabled && connectionPreference == ConnectionPreference.BluetoothOnly ->
             stringResource(R.string.bluetooth_only_description)
+
+        isBluetoothEnabled && connectionPreference == ConnectionPreference.PreferBluetooth ->
+            stringResource(R.string.prefer_bluetooth_description)
 
         // Android 11 and earlier ask for location access to scan for Bluetooth devices
         Build.VERSION.SDK_INT < Build.VERSION_CODES.S ->
