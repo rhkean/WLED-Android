@@ -107,6 +107,8 @@ fun FirmwareBrowserScreen(
         navigator.scaffoldValue[ListDetailPaneScaffoldRole.List] == PaneAdaptedValue.Expanded &&
             navigator.scaffoldValue[ListDetailPaneScaffoldRole.Detail] == PaneAdaptedValue.Expanded
 
+    LaunchedEffect(viewModel) { viewModel.keepBleConnected() }
+
     LaunchedEffect(isTwoPane, uiState.selectedVersion, uiState.versions) {
         if (uiState.selectedVersion == null) {
             if (navigator.currentDestination?.pane == ListDetailPaneScaffoldRole.Detail) {

@@ -143,12 +143,18 @@ struct DeviceUpdateDetails: View {
         }
     }
 
-    @ViewBuilder
     private var footerBar: some View {
-        if isBinaryPickerMode {
-            binaryPickerFooter
-        } else {
-            casualFooter
+        VStack(alignment: .leading, spacing: 8) {
+            if device.connectionPreference != .preferWifi {
+                Text("Firmware updates ignore the Bluetooth setting: they use Wi-Fi, and Bluetooth only if the device can't be reached over Wi-Fi.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+            if isBinaryPickerMode {
+                binaryPickerFooter
+            } else {
+                casualFooter
+            }
         }
     }
 
