@@ -55,37 +55,6 @@ struct Settings: View {
                     Text("When disabled, pull down on the device list to scan manually.")
                 }
 
-                Section {
-                    Toggle(isOn: $bluetoothEnabled) {
-                        Label("Enable Bluetooth (BLE)", systemImage: "dot.radiowaves.left.and.right")
-                    }
-
-                    if bluetoothEnabled {
-                        Picker("Connection", selection: $connectionPreference) {
-                            Text("Prefer Wi-Fi").tag(ConnectionPreference.preferWifi)
-                            Text("Bluetooth Only").tag(ConnectionPreference.bluetoothOnly)
-                        }
-                    }
-
-                    if isBluetoothDenied, let onOpenAppSettings {
-                        Button {
-                            onOpenAppSettings()
-                        } label: {
-                            Label("Open Settings", systemImage: "gear")
-                        }
-                    }
-                } header: {
-                    Text("Bluetooth")
-                } footer: {
-                    if isBluetoothDenied {
-                        Text("Bluetooth access denied. Allow it in the Settings app to use this feature.")
-                    } else if bluetoothEnabled && connectionPreference == .bluetoothOnly {
-                        Text("Devices paired over Bluetooth never use Wi-Fi.")
-                    } else {
-                        Text("Control devices over Bluetooth when they can't be reached over Wi-Fi.")
-                    }
-                }
-
                 Section("Theme") {
                     Picker("Theme", selection: $theme) {
                         ForEach(ThemeSettings.allCases) { option in
@@ -120,10 +89,38 @@ struct Settings: View {
                     Toggle(isOn: $soundSyncBetaEnabled) {
                         Label("Sound Sync (Beta)", systemImage: "waveform")
                     }
+
+                    Toggle(isOn: $bluetoothEnabled) {
+                        Label("Enable Bluetooth (BLE)", systemImage: "dot.radiowaves.left.and.right")
+                    }
+
+                    if bluetoothEnabled {
+                        Picker("Connection", selection: $connectionPreference) {
+                            Text("Prefer Wi-Fi").tag(ConnectionPreference.preferWifi)
+                            Text("Bluetooth Only").tag(ConnectionPreference.bluetoothOnly)
+                        }
+                    }
+
+                    if isBluetoothDenied, let onOpenAppSettings {
+                        Button {
+                            onOpenAppSettings()
+                        } label: {
+                            Label("Open Settings", systemImage: "gear")
+                        }
+                    }
                 } header: {
                     Text("Beta Features")
                 } footer: {
-                    Text("Activate the sound sync beta to try this feature early.")
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text("Activate the sound sync beta to try this feature early.")
+                        if isBluetoothDenied {
+                            Text("Bluetooth access denied. Allow it in the Settings app to use this feature.")
+                        } else if bluetoothEnabled && connectionPreference == .bluetoothOnly {
+                            Text("Devices paired over Bluetooth never use Wi-Fi.")
+                        } else {
+                            Text("Control devices over Bluetooth when they can't be reached over Wi-Fi.")
+                        }
+                    }
                 }
 
                 Section {
