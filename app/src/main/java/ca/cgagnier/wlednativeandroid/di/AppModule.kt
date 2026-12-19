@@ -4,6 +4,7 @@ import androidx.datastore.core.DataStore
 import androidx.datastore.dataStoreFile
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.ProcessLifecycleOwner
+import ca.cgagnier.wlednativeandroid.car.CarConnection
 import ca.cgagnier.wlednativeandroid.domain.ChangelogProvider
 import ca.cgagnier.wlednativeandroid.domain.DeepLinkHandler
 import ca.cgagnier.wlednativeandroid.repository.DevicesDatabase
@@ -21,10 +22,12 @@ import ca.cgagnier.wlednativeandroid.service.DeviceDiscovery
 import ca.cgagnier.wlednativeandroid.service.DeviceFirstContactService
 import ca.cgagnier.wlednativeandroid.service.DeviceStateRequest
 import ca.cgagnier.wlednativeandroid.service.NetworkConnectivityManager
+import ca.cgagnier.wlednativeandroid.service.ShownScreens
 import ca.cgagnier.wlednativeandroid.service.WidgetStateSync
 import ca.cgagnier.wlednativeandroid.service.api.DeviceApiFactory
 import ca.cgagnier.wlednativeandroid.service.api.createHttpClient
 import ca.cgagnier.wlednativeandroid.service.ble.AndroidBluetoothPlatformState
+import ca.cgagnier.wlednativeandroid.service.ble.BLE_HTTP_CLIENT
 import ca.cgagnier.wlednativeandroid.service.ble.BleBroadcastReader
 import ca.cgagnier.wlednativeandroid.service.ble.BleFirmwareUpdate
 import ca.cgagnier.wlednativeandroid.service.ble.BleStateSender
@@ -147,6 +150,10 @@ val appModule: Module = module {
         )
     }
 
+    single { ShownScreens(get()) }
+
+    single { CarConnection(get(), get(BLE_HTTP_CLIENT), get(), get()) }
+
     single {
         WidgetStateSync(
             context = androidContext(),
@@ -203,6 +210,7 @@ val appModule: Module = module {
             githubApi = get(),
             releaseService = get(),
             deviceConnectionManager = get(),
+            nearbyBleBoards = get(),
             widgetManager = get(),
             applicationContext = androidContext(),
             ioDispatcher = get(IO_DISPATCHER),

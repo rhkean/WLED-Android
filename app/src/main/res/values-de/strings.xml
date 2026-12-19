@@ -58,7 +58,7 @@
     <string name="bluetooth_permission_denied">Bluetooth-Berechtigung verweigert. Schalte die Option erneut ein, um sie zu erteilen.</string>
     <string name="nearby_ble_devices">In der Nähe gefunden (Bluetooth)</string>
     <string name="ble_found_not_paired">Gefunden, nicht gekoppelt</string>
-    <string name="ble_found_in_list">In deiner Liste, zum Hinzufügen von Bluetooth antippen</string>
+    <string name="ble_found_in_list">Bereits in der Liste, zum Hinzufügen der Bluetooth-Funktion antippen</string>
     <string name="ble_pairing">Wird gekoppelt…</string>
     <string name="ble_unnamed_board">WLED (Bluetooth)</string>
     <string name="ble_signal_strength">Bluetooth-Signal: <xliff:g example="-62" id="strength">%1$d</xliff:g> dBm</string>
@@ -71,6 +71,9 @@
     <string name="ble_no_boards_found">Noch keine Boards gefunden</string>
     <string name="ble_in_use_elsewhere">Mit anderem Telefon verbunden</string>
     <string name="ble_needs_repairing">Muss neu gekoppelt werden</string>
+    <string name="ble_pair_again_title">Bluetooth</string>
+    <string name="ble_pair_again_description">Um dieses Board erneut zu koppeln, doppelklicke auf seine Taste, um das Kopplungsfenster zu öffnen, und tippe dann auf Erneut koppeln.</string>
+    <string name="ble_pair_again">Erneut koppeln</string>
     <string name="show_hidden_devices">Verborgene Geräte anzeigen</string>
     <string name="hide_hidden_devices">Verborgene Geräte ausblenden</string>
     <string name="show_offline_devices_last">Zeige Geräte, die offline sind, als letztes an</string>
@@ -291,4 +294,41 @@
     <string name="ble_update_connection_lost">Die Verbindung zum Gerät wurde unterbrochen.</string>
     <string name="ble_update_channel">Firmware-Updates über Bluetooth</string>
 
+    <string name="car_no_devices">Keine Geräte</string>
+    <string name="car_loading">Wird geladen…</string>
+    <string name="hide_offline_in_car">Android Auto: Offline-Geräte ausblenden</string>
+    <string name="hide_offline_in_car_description">Geräte, die nicht antworten, werden im Auto nicht angezeigt, bis sie wieder antworten.</string>
+    <string name="car_no_devices_online">Kein Gerät ist online.</string>
+    <string name="car_brightness">Helligkeit</string>
+    <string name="car_color">Farbe</string>
+    <string name="car_effect">Effekt</string>
+    <string name="car_palette">Palette</string>
+    <string name="car_preset_title">Preset</string>
+    <string name="car_preset_none">Keins</string>
+    <string name="car_text_separator">" · "</string>
+    <string name="car_text_preset">Preset: %1$s</string>
+    <string name="car_text_effect">Effekt: %1$s</string>
+    <string name="car_text_palette">Palette: %1$s</string>
+    <string name="car_text_brightness">%1$d%%</string>
+    <string name="car_preset_item">%1$d: %2$s</string>
+    <string name="car_page_title">%1$s - %2$s</string>
+    <string name="car_effect_group">%1$s %2$s</string>
+    <string name="car_effect_other">Andere</string>
+    <string name="car_macros">Makros</string>
+    <string name="car_no_macros">Auf diesem Gerät ist kein Makro gespeichert.</string>
+    <string name="car_color_red">Rot</string>
+    <string name="car_color_orange">Orange</string>
+    <string name="car_color_yellow">Gelb</string>
+    <string name="car_color_warm_white">Warmweiß</string>
+    <string name="car_color_white">Weiß</string>
+    <string name="car_color_black">Schwarz</string>
+    <string name="car_color_pink">Pink</string>
+    <string name="car_color_blue">Blau</string>
+    <string name="car_color_cyan">Cyan</string>
+    <string name="car_color_green">Grün</string>
+    <string name="car_color_random">Zufall</string>
+    <string name="car_color_custom">Eigene Farben</string>
+    <string name="car_color_custom_where">Am Handy</string>
+    <string name="car_preset_number">Preset %1$d</string>
+    <string name="car_no_preset">Kein Preset</string>
 </resources>

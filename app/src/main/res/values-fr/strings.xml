@@ -59,7 +59,7 @@
     <string name="bluetooth_permission_denied">Autorisation Bluetooth refusée. Réactivez l\'option pour l\'accorder.</string>
     <string name="nearby_ble_devices">Trouvés à proximité (Bluetooth)</string>
     <string name="ble_found_not_paired">Trouvé, non jumelé</string>
-    <string name="ble_found_in_list">Dans votre liste, appuyez pour ajouter le Bluetooth</string>
+    <string name="ble_found_in_list">Déjà dans la liste, appuyez pour ajouter la fonction Bluetooth</string>
     <string name="ble_pairing">Jumelage…</string>
     <string name="ble_unnamed_board">WLED (Bluetooth)</string>
     <string name="ble_signal_strength">Signal Bluetooth : <xliff:g example="-62" id="strength">%1$d</xliff:g> dBm</string>
@@ -72,6 +72,9 @@
     <string name="ble_no_boards_found">Aucune carte trouvée pour l\'instant</string>
     <string name="ble_in_use_elsewhere">Utilisé par un autre téléphone</string>
     <string name="ble_needs_repairing">Jumelage à refaire</string>
+    <string name="ble_pair_again_title">Bluetooth</string>
+    <string name="ble_pair_again_description">Pour jumeler de nouveau cette carte, appuyez deux fois sur son bouton pour ouvrir la fenêtre de jumelage, puis appuyez sur Jumeler de nouveau.</string>
+    <string name="ble_pair_again">Jumeler de nouveau</string>
     <string name="show_hidden_devices">Afficher les appareils cachés</string>
     <string name="hide_hidden_devices">Cacher les appareils cachés</string>
     <string name="show_offline_devices_last">Afficher les appareils hors-ligne en dernier</string>
@@ -291,4 +294,41 @@
     <string name="ble_update_connection_lost">La connexion à l\'appareil a été perdue.</string>
     <string name="ble_update_channel">Mises à jour du firmware par Bluetooth</string>
 
+    <string name="car_no_devices">Aucun appareil</string>
+    <string name="car_loading">Chargement…</string>
+    <string name="hide_offline_in_car">Android Auto : masquer les appareils hors ligne</string>
+    <string name="hide_offline_in_car_description">Les appareils qui ne répondent pas sont masqués dans la voiture jusqu\'à ce qu\'ils répondent à nouveau.</string>
+    <string name="car_no_devices_online">Aucun appareil n\'est en ligne.</string>
+    <string name="car_brightness">Luminosité</string>
+    <string name="car_color">Couleur</string>
+    <string name="car_effect">Effet</string>
+    <string name="car_palette">Palette</string>
+    <string name="car_preset_title">Préréglage</string>
+    <string name="car_preset_none">Aucun</string>
+    <string name="car_text_separator">" · "</string>
+    <string name="car_text_preset">Préréglage : %1$s</string>
+    <string name="car_text_effect">Effet : %1$s</string>
+    <string name="car_text_palette">Palette : %1$s</string>
+    <string name="car_text_brightness">%1$d%%</string>
+    <string name="car_preset_item">%1$d : %2$s</string>
+    <string name="car_page_title">%1$s - %2$s</string>
+    <string name="car_effect_group">%1$s %2$s</string>
+    <string name="car_effect_other">Autre</string>
+    <string name="car_macros">Macros</string>
+    <string name="car_no_macros">Aucune macro n’est enregistrée sur cet appareil.</string>
+    <string name="car_color_red">Rouge</string>
+    <string name="car_color_orange">Orange</string>
+    <string name="car_color_yellow">Jaune</string>
+    <string name="car_color_warm_white">Blanc chaud</string>
+    <string name="car_color_white">Blanc</string>
+    <string name="car_color_black">Noir</string>
+    <string name="car_color_pink">Rose</string>
+    <string name="car_color_blue">Bleu</string>
+    <string name="car_color_cyan">Cyan</string>
+    <string name="car_color_green">Vert</string>
+    <string name="car_color_random">Aléatoire</string>
+    <string name="car_color_custom">Couleurs personnalisées</string>
+    <string name="car_color_custom_where">Sur le téléphone</string>
+    <string name="car_preset_number">Préréglage %1$d</string>
+    <string name="car_no_preset">Aucun préréglage</string>
 </resources>

@@ -59,7 +59,7 @@
     <string name="bluetooth_permission_denied">Bluetooth permission denied. Turn the switch on again to grant it.</string>
     <string name="nearby_ble_devices">Found Nearby (Bluetooth)</string>
     <string name="ble_found_not_paired">Found, not paired</string>
-    <string name="ble_found_in_list">In your list, tap to add Bluetooth</string>
+    <string name="ble_found_in_list">Already in the list, tap to add Bluetooth functionality</string>
     <string name="ble_pairing">Pairing…</string>
     <string name="ble_unnamed_board">WLED (Bluetooth)</string>
     <string name="ble_signal_strength">Bluetooth signal: <xliff:g example="-62" id="strength">%1$d</xliff:g> dBm</string>
@@ -72,6 +72,9 @@
     <string name="ble_no_boards_found">No boards found yet</string>
     <string name="ble_in_use_elsewhere">In use by another phone</string>
     <string name="ble_needs_repairing">Needs re-pairing</string>
+    <string name="ble_pair_again_title">Bluetooth</string>
+    <string name="ble_pair_again_description">To pair this board again, double-click its button to open the pairing window, then tap Pair again.</string>
+    <string name="ble_pair_again">Pair again</string>
     <string name="show_hidden_devices">Show Hidden Devices</string>
     <string name="hide_hidden_devices">Hide Hidden Devices</string>
     <string name="show_offline_devices_last">Show Offline Devices Last</string>
@@ -292,4 +295,41 @@
     <string name="ble_update_connection_lost">The connection to the board was lost.</string>
     <string name="ble_update_channel">Firmware updates over Bluetooth</string>
 
+    <string name="car_no_devices">No devices</string>
+    <string name="car_loading">Loading…</string>
+    <string name="hide_offline_in_car">Android Auto: Hide Offline Devices</string>
+    <string name="hide_offline_in_car_description">Devices that don\'t answer are left out of the car screen until they answer again.</string>
+    <string name="car_no_devices_online">No device is online.</string>
+    <string name="car_brightness">Brightness</string>
+    <string name="car_color">Color</string>
+    <string name="car_effect">Effect</string>
+    <string name="car_palette">Palette</string>
+    <string name="car_preset_title">Preset</string>
+    <string name="car_preset_none">None</string>
+    <string name="car_text_separator">" · "</string>
+    <string name="car_text_preset">Preset: %1$s</string>
+    <string name="car_text_effect">Effect: %1$s</string>
+    <string name="car_text_palette">Palette: %1$s</string>
+    <string name="car_text_brightness">%1$d%%</string>
+    <string name="car_preset_item">%1$d: %2$s</string>
+    <string name="car_page_title">%1$s - %2$s</string>
+    <string name="car_effect_group">%1$s %2$s</string>
+    <string name="car_effect_other">Other</string>
+    <string name="car_macros">Macros</string>
+    <string name="car_no_macros">No macro is saved on this device.</string>
+    <string name="car_color_red">Red</string>
+    <string name="car_color_orange">Orange</string>
+    <string name="car_color_yellow">Yellow</string>
+    <string name="car_color_warm_white">Warm White</string>
+    <string name="car_color_white">White</string>
+    <string name="car_color_black">Black</string>
+    <string name="car_color_pink">Pink</string>
+    <string name="car_color_blue">Blue</string>
+    <string name="car_color_cyan">Cyan</string>
+    <string name="car_color_green">Green</string>
+    <string name="car_color_random">Random</string>
+    <string name="car_color_custom">Custom colors</string>
+    <string name="car_color_custom_where">On the phone</string>
+    <string name="car_preset_number">Preset %1$d</string>
+    <string name="car_no_preset">No preset</string>
 </resources>
